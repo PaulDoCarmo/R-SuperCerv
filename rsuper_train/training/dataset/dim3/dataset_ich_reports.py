@@ -135,7 +135,23 @@ class ICHReportsDataset(Dataset):
         
         self.mode = mode
         self.args = args
-        self.load_augmented = load_augmented   
+        # Flag rapport IVH par SCAN (loss de présence). {cid: 0/1} ; vide => loss inactive.
+        # y_ivh de l'item : flag si item-rapport connu, -1 sinon (masque/atlas -> ignoré par la loss).
+        self.ivh_flags = {}
+        if getattr(args, 'ivh_flags', None):
+            _fl = pd.read_csv(args.ivh_flags)
+            self.ivh_flags = dict(zip(_fl['BDMAP_ID'].astype(str), _fl['y_ivh'].astype(int)))
+        # volume IVH ORACLE (mL) par cas _0 (depuis le masque) -> cible du size-loss oracle.
+        self.ivh_oracle = {}
+        if getattr(args, 'ivh_size_oracle', None):
+            _ov = pd.read_csv(args.ivh_size_oracle)
+            self.ivh_oracle = dict(zip(_ov['BDMAP_ID'].astype(str), _ov['ivh_ml'].astype(float)))
+        # bornes REPORT-ONLY (a,b en mL) par cas -> size-loss à bornes explicites (floor/tiered).
+        self.ivh_bounds = {}
+        if getattr(args, 'ivh_bounds_table', None):
+            _bd = pd.read_csv(args.ivh_bounds_table)
+            self.ivh_bounds = {str(r.BDMAP_ID): (float(r.a_ml), float(r.b_ml)) for r in _bd.itertuples()}
+        self.load_augmented = load_augmented
         self.save_counter = 0 
         self.save_destination = save_destination
         self.gigantic_length=gigantic_length
@@ -293,6 +309,10 @@ class ICHReportsDataset(Dataset):
             classes_UFO = sorted(classes_UFO)
             
         for c in classes_UFO:
+            # Exception : 'ich_lesion' est autorise pour l'experience d'ANCRE (pseudo-masque
+            # ICH par intensite fourni comme label per-voxel = terme H de Kervadec).
+            if c.lower() == 'ich_lesion':
+                continue
             if 'lesion' in c.lower() or ' tumor' in c.lower() or ' mass' in c.lower() or 'cyst' in c.lower() or 'pdac' in c.lower() or 'pnet' in c.lower():
                 raise ValueError('UFO classes should not contain tumor or lesion classe. our assumption is that the UFO data does not have lesions annotated per voxel. Classes found:', classes_UFO)
 
@@ -478,7 +498,12 @@ class ICHReportsDataset(Dataset):
             
             
 
-            if not self.save_augmented:
+            # Augmentation d'INTENSITÉ désactivée sur les items-RAPPORT en mode ivh_presence :
+            # τ⁺/τ⁻ sont calibrés sur images non-augmentées ; l'aug d'intensité décalerait p_IVH
+            # (donc s_i) et casserait cette cohérence. Les masques RSNA gardent l'aug (robustesse).
+            _skip_int_aug = ('ivh_presence' in (getattr(self.args, 'loss', '') or '')) and \
+                            (self.img_list[idx] in self.UFO_paths)
+            if (not self.save_augmented) and (not _skip_int_aug):
                 #this augmentation is online.
                 if np.random.random() < 0.3:
                     tensor_img = augmentation.brightness_multiply(tensor_img, multiply_range=[0.7, 1.3])
@@ -491,7 +516,7 @@ class ICHReportsDataset(Dataset):
                 if np.random.random() < 0.3:
                     tensor_img = augmentation.gaussian_blur(tensor_img, sigma_range=[0.5, 1.5])
                 if np.random.random() < 0.3:
-                    std = np.random.random() * 0.2 
+                    std = np.random.random() * 0.2
                     tensor_img = augmentation.gaussian_noise(tensor_img, std=std)
         
         else:
@@ -511,8 +536,15 @@ class ICHReportsDataset(Dataset):
         if self.img_list[idx] in self.UFO_paths:
             #convert to atlas format
             tensor_lab, unk_channels, unk_channels_tensor = self.assign_labels(tensor_lab,idx)
-            tumor_volumes_in_crop,tumor_diameters=self.estimate_tumor_volume(idx,tumor_segment_crop=selected_tumor)
-            chosen_segment_mask=self.get_chosen_segment_mask(tensor_lab, selected_tumor)
+            if self.mode == 'train':
+                tumor_volumes_in_crop,tumor_diameters=self.estimate_tumor_volume(idx,tumor_segment_crop=selected_tumor)
+                chosen_segment_mask=self.get_chosen_segment_mask(tensor_lab, selected_tumor)
+            else:
+                # validation/test : pas de crop-sur-tumeur -> pas de selected_tumor ; ces
+                # quantites (report-loss) sont ignorees par le retour test -> defaults.
+                tumor_volumes_in_crop=[0,0,0,0,0,0,0,0,0,0]
+                tumor_diameters=torch.zeros((10,3)).float()
+                chosen_segment_mask = torch.zeros(tensor_lab.shape).type_as(tensor_lab)
         else:
             unk_channels_tensor = torch.zeros(tensor_lab.shape).type_as(tensor_lab)
             unk_channels = {}
@@ -520,7 +552,7 @@ class ICHReportsDataset(Dataset):
             tumor_diameters=torch.zeros((10,3)).float()
             chosen_segment_mask = torch.zeros(tensor_lab.shape).type_as(tensor_lab)#it is important to define this as 0--or it will cause loss problems!
 
-        dta={'tumor_in_crop':selected_tumor,
+        dta={'tumor_in_crop':(selected_tumor if self.mode=='train' else None),
              'unknown_per_voxel':unk_channels}
         
 
@@ -536,12 +568,28 @@ class ICHReportsDataset(Dataset):
                 tensor_img, tensor_lab = self.generate_pair(tensor_img.cpu().numpy())
                 tensor_img, tensor_lab = torch.from_numpy(tensor_img).float(), torch.from_numpy(tensor_lab).float()
             
+            # flag rapport IVH de cet item (par scan) : -1 si item-masque/atlas -> loss de présence l'ignore.
+            _cid = os.path.basename(self.img_list[idx])
+            for _suf in ('_gt.npz', '_gt.npy', '.npz', '.npy'):
+                if _cid.endswith(_suf):
+                    _cid = _cid[:-len(_suf)]; break
+            y_ivh = self.ivh_flags.get(_cid, -1) if self.img_list[idx] in self.UFO_paths else -1
+            # volume IVH oracle (mL) : cible du size-loss. -1 = non supervisé (pas un cas-rapport
+            # _0 à masque valide -> masques RSNA, _1 corrompus, cas absents de la table).
+            ivh_vol = self.ivh_oracle.get(_cid, -1.0) if self.img_list[idx] in self.UFO_paths else -1.0
+            # bornes report-only (a,b) mL ; (-1,-1) = non supervisé (pas un cas-rapport dans la table)
+            _ab = self.ivh_bounds.get(_cid, (-1.0, -1.0)) if self.img_list[idx] in self.UFO_paths else (-1.0, -1.0)
+
             retur = {"image":           tensor_img.clone(),
                     "label":           tensor_lab.clone(),
                     "unk_channels":    unk_channels_tensor.clone(),
                     "volumes":         torch.tensor(tumor_volumes_in_crop).float().clone(),
                     "mask":            chosen_segment_mask.float().clone(),
-                    "diameters":       tumor_diameters.type_as(tensor_img).clone()
+                    "diameters":       tumor_diameters.type_as(tensor_img).clone(),
+                    "y_ivh":           torch.tensor([float(y_ivh)]),
+                    "ivh_vol":         torch.tensor([float(ivh_vol)]),
+                    "ivh_a":           torch.tensor([float(_ab[0])]),
+                    "ivh_b":           torch.tensor([float(_ab[1])]),
                     }
             return retur
             
@@ -792,12 +840,18 @@ class ICHReportsDataset(Dataset):
         return tumor_segment_mask
 
     def get_chosen_segment_mask(self, tensor_lab, tumor_segment):
-        if tumor_segment == 'random':
+        if tumor_segment in ('random', 'ventricle_ivh'):
+            # 'ventricle_ivh' : mode loss-de-présence -> pas de size-loss, chosen_segment vide
+            # (la présence utilise le flag y_ivh + le canal ventricule, pas ce masque).
             return torch.zeros_like(tensor_lab).type_as(tensor_lab)
-        
+        # 'ich_pseudo' (cas ancre) : la region EST le pseudo-masque (canal ich_lesion), pas une structure.
+        if tumor_segment == 'ich_pseudo':
+            tumor_segment = 'ich_lesion'
         print('Chosen segment:', tumor_segment, flush=True, file=sys.stderr)
         segment_mask = self.get_random_tumor_seg_mask(tensor_lab, tumor_segment,classes=self.classes).squeeze(0)
-        assert segment_mask.sum().item()!=0.0, f'problem in case {self.current_sample}, segment_mask is empty, crop is in {tumor_segment}'
+        if segment_mask.sum().item()==0.0:
+            # tumeur sortie du crop (rare, ex rotation) -> item traite en fond (exclu de la size-loss).
+            return torch.zeros_like(tensor_lab).type_as(tensor_lab)
         #apply it to the lesion classes
         segment_mask_lesion_ch = []
         # ICH : la region (union des structures citees par le rapport) va dans le canal
@@ -832,6 +886,39 @@ class ICHReportsDataset(Dataset):
             #print('This is an image with tumor annotations from reports:'+self.img_list[idx], flush=True, file=sys.stderr)
             #data without per-voxel tumor annotations, just reports mentioning tumors
             segments,tumor_dict=self.get_tumor_segment_labels(idx)
+
+            # === IVH-PRÉSENCE / SIZE : crop centré sur le VENTRICULE (la région d'ancre R_pool =
+            # ventricule dilaté doit être dans le crop ; crop_foreground_3d garantit le ventricule
+            # entier, sinon fallback). Sentinel 'ventricle_ivh' -> chosen_segment_mask/volume vides
+            # (le size_report_loss standard skip) ; les hooks ivh_presence/ivh_size utilisent le
+            # canal ventricule + (y_ivh | ivh_vol).
+            if ('ivh_presence' in (getattr(self.args, 'loss', '') or '')) or \
+               ('ivhvol' in (getattr(self.args, 'loss', '') or '')) or \
+               ('ivhbounds' in (getattr(self.args, 'loss', '') or '')):
+                _v = [i for i, c in enumerate(self.classes_UFO) if c.lower() == 'ventricle']
+                if _v and float(tensor_lab[:, _v].sum()) > 0:
+                    vfg = (tensor_lab[:, _v].sum(1) > 0).float()
+                    out = augmentation.crop_foreground_3d(tensor_ct=tensor_img, tensor_lab=tensor_lab,
+                                                          foreground=vfg, crop_size=[d, h, w])
+                    if isinstance(out, tuple):
+                        return out[0], out[1], tumor_dict, 'ventricle_ivh'
+
+            # === CAS ANCRE : pseudo-masque ICH present -> pipeline 100% PSEUDO-MASQUE.
+            # Centrage + volume (Vr) + chosen_segment_mask + unk sont bases sur le pseudo-masque,
+            # PLUS sur la 'Standardized Location' (obsolete : containment ICH ~9%). La structure ne
+            # sert plus que de fallback pour les cas SANS pseudo (gate/no-blob) traites plus bas.
+            _ich = [i for i, c in enumerate(self.classes_UFO) if 'ich_lesion' in c.lower()]
+            if _ich and float(tensor_lab[:, _ich].sum()) > 0:
+                if np.random.random() < 0.1:
+                    # 10% crop aleatoire (negatifs / diversite) -> pas de structure non plus
+                    tensor_img, tensor_lab = self.random_crop_on_tumor(tensor_img, tensor_lab, d, h, w, tumor_case=False, ufo=True)
+                    return tensor_img, tensor_lab, tumor_dict, 'random'
+                pseudo_fg = (tensor_lab[:, _ich].sum(1) > 0).float()          # (1,D,H,W)
+                out = augmentation.crop_foreground_3d(tensor_ct=tensor_img, tensor_lab=tensor_lab,
+                                                      foreground=pseudo_fg, crop_size=[d, h, w])
+                if isinstance(out, tuple):
+                    return out[0], out[1], tumor_dict, 'ich_pseudo'
+                # pseudo trop grand pour le crop (rare) -> fallback structure ci-dessous
 
             if len(segments['subseg_with_only_known_sizes'])>0:
                 segment_options=segments['subseg_with_only_known_sizes']
@@ -878,6 +965,8 @@ class ICHReportsDataset(Dataset):
                             print('Random crop because of empty mask', flush=True, file=sys.stderr)
                             return tensor_img, tensor_lab, tumor_dict, 'random'
 
+                # Fallback structure (cas SANS pseudo-masque : gate/no-blob). Les cas ancres sont
+                # deja partis via le chemin 'ich_pseudo' plus haut.
                 out = augmentation.crop_foreground_3d(tensor_ct=tensor_img, tensor_lab=tensor_lab, foreground=tumor_segment_mask,
                                                       crop_size=[d, h, w])
                 if isinstance(out, tuple):
@@ -1157,10 +1246,15 @@ class ICHReportsDataset(Dataset):
 
         # masque des voxels "structure-lesion presente DANS LE CROP" (localisation per-voxel
         # inconnue -> la volume/ball loss s'en charge, la BCE doit les ignorer).
+        # On inclut le canal PSEUDO-MASQUE ICH (ich_lesion) : le crop est CENTRE dessus donc il
+        # est present. Sans ca, si la structure rapportee sort du crop pseudo-centre,
+        # unk_lesion_region est vide -> unk_voxels==0 alors que chosen_segment_mask>0 (repli
+        # pseudo dans get_chosen_segment_mask) -> crash assertion (losses_foundation l.894).
+        region_idx = set(clss_UFO_to_idx[r] for r in tumor_regions)
+        region_idx.update(i for i, c in enumerate(self.classes_UFO) if 'ich_lesion' in c.lower())
         unk_lesion_region = torch.zeros(tensor_lab[0].shape).type_as(tensor_lab[0])
         lesion_in_crop = False
-        for r in tumor_regions:
-            r_idx = clss_UFO_to_idx[r]
+        for r_idx in region_idx:
             if tensor_lab[r_idx].max() > 0:
                 unk_lesion_region[tensor_lab[r_idx] > 0] = 1
                 lesion_in_crop = True
@@ -1243,8 +1337,25 @@ class ICHReportsDataset(Dataset):
         A 1mm iso : mm3 = nombre de voxels (ce qu'attend la volume-loss).
         """
         _, tumor_dict = self.get_tumor_segment_labels(idx)
-        if tumor_segment_crop is None or tumor_segment_crop == 'random':
-            return [0]*10, torch.zeros((10, 3)).float()  # crop pas centre sur une region-lesion
+        if tumor_segment_crop is None or tumor_segment_crop in ('random', 'ventricle_ivh'):
+            return [0]*10, torch.zeros((10, 3)).float()  # crop pas centre sur une region-lesion (ou mode ivh_presence)
+
+        if tumor_segment_crop == 'ich_pseudo':
+            # cas ANCRE : crop centre sur le pseudo-masque (lesion entiere dans le patch) -> cible
+            # volume = TOTAL rapporte du cas (Vr = somme des volume_mm3), sans filtrage par structure.
+            volumes, diameters = [], []
+            for _, row in tumor_dict.iterrows():
+                if str(row.get('Unknow Tumor Size', 'yes')).strip().lower() != 'no':
+                    continue
+                vol = row.get('volume_mm3', np.nan)
+                if pd.isna(vol):
+                    continue
+                volumes.append(float(vol))
+                d = [row.get('diameter_mm_1', np.nan), row.get('diameter_mm_2', np.nan), row.get('diameter_mm_3', np.nan)]
+                diameters.append([float(x) if not pd.isna(x) else 0.0 for x in d])
+            for _ in range(len(volumes), 10):
+                volumes.append(0); diameters.append([0, 0, 0])
+            return volumes, torch.tensor(diameters).float()
 
         if isinstance(tumor_segment_crop, str):
             tumor_segment_crop = [tumor_segment_crop]
@@ -1300,7 +1411,9 @@ class ICHReportsDataset(Dataset):
             if sample.endswith(suf):
                 sample = sample[:-len(suf)]
                 break
-        if self.counter<10:
+        if os.environ.get('RSUPER_SANITY') and self.counter<10:
+            # debug : ne sauvegarde des labels nii.gz que si RSUPER_SANITY=1 (sinon lent +
+            # ecrivait dans un chemin Alliance en dur -> PermissionError en local).
             if selected_tumor is not None and len(selected_tumor)>0:
                 if isinstance(selected_tumor,list):
                     selected_tumor = selected_tumor[0]
@@ -1398,7 +1511,7 @@ def npy_to_nii(npy_path, nii_path, spacing=(1.0, 1.0, 1.0),labels=None):
 def debug_save_labels(labels: torch.Tensor,
                       name='',
                       label_names = '/projects/bodymaps/Pedro/data/atlas_300_medformer_npy/list/label_names.yaml',
-                      out_dir: str = "/home/pauldcrm/links/scratch/DatasetSanity",
+                      out_dir: str = os.path.join(DEBUG_OUTPUT_ROOT, "DatasetSanity"),
                       batch_idx: int = 0):
     """
     Saves each channel of the specified batch index in `labels` as a .nii.gz file.

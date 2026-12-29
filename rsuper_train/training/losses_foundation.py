@@ -15,6 +15,7 @@ import nibabel as nib
 import math
 import importlib
 from . import info_nce as nce
+from .size_loss import size_constraint   # contrainte de taille simple (Kervadec, sans H)
 import random
 from functools import reduce
 import copy
@@ -356,6 +357,26 @@ def volume_loss_basic(out,chosen_segment_mask,tumor_volumes,
     return loss
 
 
+def size_report_loss(out, chosen_segment_mask, tumor_volumes, classes,
+                     tolerance=0.4, normalize=True):
+    """Contrainte de taille (Kervadec Eq.2, sans H, bande = tolerance) pour la branche
+    RAPPORT, version 'PAS DE REGION' : V_S = somme des probas sur TOUT le crop, pour le
+    canal-lesion dont le rapport donne un volume. `chosen_segment_mask` ne sert qu'a
+    ROUTER le volume vers le bon canal (gate), pas a restreindre la region.
+    Ne supervise que les canaux avec un volume rapporte (target>0). {'size_loss': scalaire}.
+    """
+    out = get_lesion_channels(out, classes)                                     # (B, L, H, W, D)
+    csm = get_lesion_channels(chosen_segment_mask, classes, assertion=False)
+    v_s = torch.sigmoid(out).sum(dim=(-1, -2, -3))                              # (B, L) volume predit, tout le crop
+    report_volume = tumor_volumes.sum(-1, keepdim=True)                         # (B, 1) volume rapporte (voxels)
+    gate = (csm.sum(dim=(-1, -2, -3)) > 0).float()                             # (B, L) 1 sur le canal cible
+    target = report_volume * gate                                              # (B, L)
+    valid = (target > 0).float()
+    c = size_constraint(v_s, target, tolerance=tolerance, normalize=normalize)  # (B, L)
+    c = c * valid
+    return {'size_loss': c.sum() / valid.sum().clamp(min=1.0)}
+
+
 def dice_based_volume_loss(x,y,tolerance=0.1,E=500,cross_entropy=False):
     """
     This is the function shown in the miccai paper Figure 1.
@@ -692,7 +713,8 @@ def merge_no_overlap(d1, d2):
 def calculate_loss(model_output, label, unk_voxels, args, matcher,chosen_segment_mask,
                    tumor_volumes_report,tumor_diameters,
                    classes,input_tensor=None, class_weights=None, model_genesis=False,
-                   clip_only=False,report_embeddings=None, dist=None):
+                   clip_only=False,report_embeddings=None, dist=None, y_ivh=None, ivh_vol=None,
+                   ivh_a=None, ivh_b=None):
     """
     This function calculates all of our loss functions, i.e., the segmentation loss (dice and BCE), and the report supervision
     losses (volume and ball loss), and any baseline loss (clip, classification, models genesis).
@@ -927,7 +949,15 @@ def calculate_loss(model_output, label, unk_voxels, args, matcher,chosen_segment
             #assert no nan in output
             assert not torch.isnan(r).any(), 'Output is nan'
             if args.report_volume_loss_basic > 0:
-                if ('ball' in args.loss or 'dynamic' in args.loss or 'dll' in args.loss) and not (j!=0 and 'last' in args.loss):
+                if 'size' in args.loss:
+                    # contrainte de taille simple (Kervadec, sans H, PAS DE REGION), tete finale only
+                    if not (j != 0 and 'last' in args.loss):
+                        loss_r = size_report_loss(r, chosen_segment_mask, tumor_volumes_report, classes,
+                                                  tolerance=args.volume_loss_tolerance, normalize=True)
+                    else:
+                        # tetes aux : meme structure (dict) pour un assemblage coherent
+                        loss_r = {'size_loss': torch.tensor(0.).type_as(r)}
+                elif ('ball' in args.loss or 'dynamic' in args.loss or 'dll' in args.loss) and not (j!=0 and 'last' in args.loss):
                     #j!=0 and 'last' in args.loss=>applies the ball loss only to the last layer
                     #print('Using the ball loss')
                     loss_r = ball_loss (out=r, labels=l, unk_voxels=unk_voxels, chosen_segment_mask=chosen_segment_mask, 
@@ -949,8 +979,49 @@ def calculate_loss(model_output, label, unk_voxels, args, matcher,chosen_segment
                 loss_r = torch.tensor(0).type_as(r)
 
 
+            # 'size' mode PAS DE REGION : ne pas laisser la BCE-fond (basee sur la structure
+            # citee, containment ~9%) supprimer la vraie lesion hors-structure. On desactive
+            # donc BCE+Dice sur les canaux-lesion des items RAPPORT (chosen_segment_mask present).
+            # La size-loss est alors la SEULE supervision ICH cote rapport.
+            # NB : on CLONE (pas d'in-place) pour ne pas casser l'autograd entre les tetes.
+            kv = known_voxels
+            if 'size' in args.loss:
+                rep = torch.where(chosen_segment_mask.sum(dim=(1, 2, 3, 4)) > 0)[0]
+                if len(rep) > 0:
+                    lesion_idx = [i for i, c in enumerate(classes) if 'lesion' in c.lower()]
+                    ich_idx = [i for i, c in enumerate(classes) if 'ich' in c.lower()]
+                    other_idx = [i for i in lesion_idx if i not in ich_idx]
+                    kv = known_voxels.clone()
+                    if 'anchor' in args.loss:
+                        # Ancre haute-precision (etude data-driven 65 GT CHUM) : BCE UNIQUEMENT
+                        # sur voxels SURS.
+                        #   sur-positif = pseudo ERODE 4mm (kernel 9) -> precision ~1.0 vs GT
+                        #     (a 3mm : 79% cas prec=1.0 ; a 4mm : 92%). L'erosion nettoie la fuite
+                        #     de bordure ET vide les mauvaises composantes compactes-minuscules.
+                        #   sur-negatif = au-dela du pseudo DILATE 6mm (kernel 13) : marge LARGE
+                        #     car le pseudo SOUS-capture (~0.58 Vr) -> evite de pousser a 0 la vraie
+                        #     frontiere ICH. Anneau [erode4mm, dilate6mm] = incertain -> pas de BCE.
+                        #   pseudo VIDE (cas jete par le gate ratio) -> AUCUNE BCE-ancre : la
+                        #     size-loss reste seule (sinon on superviserait tout l'ICH a 0).
+                        K_ERO, K_DIL = 9, 13
+                        for bi in rep:
+                            for ci in ich_idx:
+                                pm = l[bi:bi + 1, ci:ci + 1].float()          # (1,1,H,W,D) = pseudo-masque
+                                if pm.sum() < 1:                              # gate/vide -> pas d'ancre
+                                    kv[bi, ci] = 0
+                                    continue
+                                dil = dilate_volume(pm, K_DIL)                # marge sur-negatif (6mm)
+                                ero = 1.0 - dilate_volume(1.0 - pm, K_ERO)    # coeur sur-positif (erode 4mm)
+                                uncertain = (dil * (1.0 - ero))[0, 0]         # anneau-frontiere incertain
+                                kv[bi, ci] = 1.0 - uncertain                  # sur = coeur U loin
+                            kv[bi, other_idx] = 0                             # IVH/PHE : pas de BCE (non supervises)
+                    else:
+                        # sans ancre : on desactive toute BCE-lesion sur les items-rapport
+                        for bi in rep:
+                            kv[bi, lesion_idx] = 0
+
             loss_seg = F.binary_cross_entropy_with_logits(r, l.float(), reduction='none', weight=class_weights)
-            
+
             assert loss_seg.shape == known_voxels.shape, f'Loss shape {loss_seg.shape} does not match known voxels shape {known_voxels.shape}'
             if SANITY_CHECKS and counter2<5 and j==0:
                 label_names = classes
@@ -959,8 +1030,8 @@ def calculate_loss(model_output, label, unk_voxels, args, matcher,chosen_segment
                 debug_save_labels(loss_seg,str(counter2),out_dir=os.path.join(DEBUG_OUTPUT_ROOT, 'SanityLossBCE'),label_names=label_names)
                 debug_save_labels(loss_seg*known_voxels,str(counter2),out_dir=os.path.join(DEBUG_OUTPUT_ROOT, 'SanityLossBCEAfterKnownVoxels'),label_names=label_names)
                 counter2+=1
-            loss_seg = loss_seg * known_voxels
-            loss_seg = loss_seg.mean() + DiceLossMultiClass(r, l, known_voxels, sigmoid=True,class_weights=class_weights)
+            loss_seg = loss_seg * kv
+            loss_seg = loss_seg.mean() + DiceLossMultiClass(r, l, kv, sigmoid=True,class_weights=class_weights)
             loss_segmentation = loss_segmentation + args.aux_weight[j] * args.seg_loss * loss_seg
 
             if not isinstance(loss_r, dict):
@@ -1057,15 +1128,90 @@ def calculate_loss(model_output, label, unk_voxels, args, matcher,chosen_segment
                     weight = 1
                 loss_report[key] = args.report_volume_loss_basic * weight * loss_r[key]
                 
+    # ===================== LOSS DE PRÉSENCE IVH (détection faible-supervisée) =====================
+    # S'applique aux items-RAPPORT (y_ivh in {0,1} ; masque/atlas = -1 -> ignorés). R_pool/R_supp
+    # dérivés AU VOL du canal 'ventricule' du label (dilatations 10/15mm), p_IVH = sigmoid(head
+    # FINAL [0], canal ivh_lesion). Poids = lambda (rampé). Détail : training/ivh_presence_loss.py.
+    ivh_pres_terms = {}
+    if y_ivh is not None and 'ivh_presence' in (getattr(args, 'loss', '') or ''):
+        rep = torch.where(y_ivh.reshape(-1) >= 0)[0]
+        vent_ch = [i for i, c in enumerate(classes) if c.lower() == 'ventricle']
+        ivh_ch = [i for i, c in enumerate(classes) if c.lower() == 'ivh_lesion']
+        if len(rep) > 0 and vent_ch and ivh_ch:
+            from .ivh_presence_loss import ivh_presence_loss
+            seg = model_output['segmentation'] if isinstance(model_output, dict) else model_output
+            # head[0] = sortie FINALE (celle que l'inférence/éval consomme, cf inference3d.py:88 pred[0]).
+            # head[1:] = heads auxiliaires de deep supervision. Pousser [0] (BUG précédent: [-1] -> aux head).
+            out_final = seg[0] if isinstance(seg, (tuple, list)) else seg
+            p_ivh = torch.sigmoid(out_final[rep, ivh_ch[0]].float())         # (R,D,H,W)
+            vent = (label[rep, vent_ch[0]] > 0).float()                      # ventricule per-voxel
+            r_pool = dilate_volume(vent.unsqueeze(1), 21)[:, 0]              # ventricule dilaté ~10mm
+            r_supp = dilate_volume(vent.unsqueeze(1), 31)[:, 0]             # ventricule dilaté ~15mm
+            divh = ivh_presence_loss(p_ivh, r_pool, r_supp, y_ivh.reshape(-1)[rep].float(),
+                                     gamma=args.ivh_gamma, tau_pos=args.ivh_tau_pos, tau_neg=args.ivh_tau_neg,
+                                     lambda_neg=args.ivh_lambda_neg, beta=args.ivh_beta)
+            w = getattr(args, '_ivh_ramp', 1.0) * args.ivh_lambda           # lambda rampé
+            ivh_pres_terms = {'ivh_presence': w * divh['ivh_presence'], 'ivh_bkg': w * divh['ivh_bkg']}
+
+    # ===================== SIZE-LOSS IVH ORACLE (Kervadec Eq.2, ancré R_pool) =====================
+    # Cas-rapport _0 avec volume IVH oracle (masque). V_S = Σσ(p_IVH) sur R_pool=ventricule+15mm,
+    # contrainte [0.9V, 1.1V] (V=volume masque, mL->voxels). Head FINAL [0] (leçon du bug présence).
+    # Réutilise training/size_loss.volume_size_loss (region_mask + normalize borné).
+    ivh_size_terms = {}
+    if ivh_vol is not None and 'ivhvol' in (getattr(args, 'loss', '') or ''):   # mot-clé SANS 'size' (évite le chemin ICH)
+        rep = torch.where(ivh_vol.reshape(-1) >= 0)[0]
+        vent_ch = [i for i, c in enumerate(classes) if c.lower() == 'ventricle']
+        ivh_ch = [i for i, c in enumerate(classes) if c.lower() == 'ivh_lesion']
+        if len(rep) > 0 and vent_ch and ivh_ch:
+            from .size_loss import volume_size_loss
+            seg = model_output['segmentation'] if isinstance(model_output, dict) else model_output
+            out_final = seg[0] if isinstance(seg, (tuple, list)) else seg
+            p_ivh = torch.sigmoid(out_final[rep, ivh_ch[0]].float())         # (R,D,H,W)
+            vent = (label[rep, vent_ch[0]] > 0).float()
+            r_pool = dilate_volume(vent.unsqueeze(1), args.ivh_size_dil * 2 + 1)[:, 0]  # ventricule +Dmm
+            target = ivh_vol.reshape(-1)[rep].float() * 1000.0              # mL -> voxels(mm³) 1mm iso
+            valid = torch.ones_like(target)
+            dsize = volume_size_loss(p_ivh.unsqueeze(1), target.unsqueeze(1),
+                                     tolerance=args.ivh_size_tol, region_mask=r_pool.unsqueeze(1),
+                                     normalize=True, valid=valid.unsqueeze(1), reduction='mean')
+            w = getattr(args, '_ivh_ramp', 1.0) * args.ivh_size_lambda
+            ivh_size_terms = {'ivh_size': w * dsize}
+
+    # ============= SIZE-LOSS IVH REPORT-ONLY (bornes explicites [a,b], Kervadec) =============
+    # Comme ci-dessus mais bornes a,b viennent du RAPPORT (ncomp->niveau->percentiles), pas du masque.
+    # a=b=0 pour rapport IVH- (suppression) ; b=1e9 pour 'floor' (pas de borne haute). Head FINAL [0].
+    if ivh_a is not None and 'ivhbounds' in (getattr(args, 'loss', '') or ''):
+        rep = torch.where(ivh_a.reshape(-1) >= 0)[0]
+        vent_ch = [i for i, c in enumerate(classes) if c.lower() == 'ventricle']
+        ivh_ch = [i for i, c in enumerate(classes) if c.lower() == 'ivh_lesion']
+        if len(rep) > 0 and vent_ch and ivh_ch:
+            from .size_loss import volume_size_loss_ab
+            seg = model_output['segmentation'] if isinstance(model_output, dict) else model_output
+            out_final = seg[0] if isinstance(seg, (tuple, list)) else seg
+            p_ivh = torch.sigmoid(out_final[rep, ivh_ch[0]].float())
+            vent = (label[rep, vent_ch[0]] > 0).float()
+            r_pool = dilate_volume(vent.unsqueeze(1), args.ivh_size_dil * 2 + 1)[:, 0]
+            a = (ivh_a.reshape(-1)[rep].float() * 1000.0).unsqueeze(1)          # mL -> voxels
+            b = (ivh_b.reshape(-1)[rep].float() * 1000.0).unsqueeze(1)
+            valid = torch.ones_like(a)
+            dsz = volume_size_loss_ab(p_ivh.unsqueeze(1), a, b, region_mask=r_pool.unsqueeze(1),
+                                      normalize=True, valid=valid, reduction='mean')
+            w = getattr(args, '_ivh_ramp', 1.0) * args.ivh_size_lambda
+            ivh_size_terms = {'ivh_size': w * dsz}
+
     loss={'segmentation':loss_segmentation}
     if isinstance(loss_report,dict):
         for key in loss_report.keys():
             loss[key] = loss_report[key]
     else:
         loss['report'] = loss_report
-        
+
     if cls_loss is not None:
         loss['classification'] = cls_loss
+    for _k, _v in ivh_pres_terms.items():
+        loss[_k] = _v
+    for _k, _v in ivh_size_terms.items():
+        loss[_k] = _v
 
     loss_overall = 0
     for key in loss.keys():
@@ -1830,7 +1976,7 @@ def ball_loss(out, labels, unk_voxels, chosen_segment_mask, tumor_volumes, tumor
         if apply_dice_loss:
             losses_dice.append(dice_loss.mean())
 
-        if counter3<10:
+        if SANITY_CHECKS and counter3<10:   # bloc debug : gate par RSUPER_SANITY (etait non-gate
 
             counter3+=1
             sanity_ball_dir = os.path.join(DEBUG_OUTPUT_ROOT, 'SanityBallLoss', str(counter3))
@@ -1885,8 +2031,8 @@ def save_tensor_as_nifti(tensor: torch.Tensor, filename: str):
         
     assert len(tensor.squeeze(0).shape)==3, f"Input tensor should be 3D, got {tensor.shape}"
 
-    # Ensure tensor is on CPU and convert to numpy array.
-    np_array = tensor.detach().cpu().numpy()
+    # Ensure tensor is on CPU and convert to numpy array (.float() : numpy ne gere pas le bf16).
+    np_array = tensor.detach().float().cpu().numpy()
     
     # If the tensor has an extra channel dimension, squeeze it.
     if np_array.ndim == 4 and np_array.shape[0] == 1:

@@ -215,10 +215,26 @@ def train_net(net, trainset, testset, args, ema_net=None, fold_idx=0):
 
 
 
+def _to_float32(x):
+    """Repasse recursivement les sorties du modele (dict/list/tensor) en fp32 : le forward
+    tourne en bf16 (autocast) mais les losses custom (ball/volume) doivent etre en fp32
+    (sinon HANG / kernels bf16 pathologiques)."""
+    if torch.is_tensor(x):
+        return x.float()
+    if isinstance(x, dict):
+        return {k: _to_float32(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return type(x)(_to_float32(v) for v in x)
+    return x
+
+
 def train_epoch(trainLoader, net, ema_net, optimizer, epoch, writer, scaler, args, matcher=None):
     gc.collect()
     elapsed_time_meter = AverageMeter("Elapsed Time", ":6.2f")
-    
+
+    # rampe linéaire de la loss de présence IVH (0 -> 1 sur ivh_ramp_epochs), lue par calculate_loss
+    args._ivh_ramp = min(1.0, (epoch + 1) / max(getattr(args, 'ivh_ramp_epochs', 10), 1))
+
     net.train()
     start_epoch_time = time.time()  # Track epoch start time
     loss_meters = OrderedDict()
@@ -233,6 +249,10 @@ def train_epoch(trainLoader, net, ema_net, optimizer, epoch, writer, scaler, arg
             tumor_volumes_in_crop = inputs["volumes"].float()
             chosen_segment_mask = inputs["mask"].float()
             tumor_diameters = inputs["diameters"].float()
+            y_ivh = inputs["y_ivh"].float() if "y_ivh" in inputs else None   # flag rapport IVH par scan (loss de présence)
+            ivh_vol = inputs["ivh_vol"].float() if "ivh_vol" in inputs else None  # volume IVH oracle mL (size-loss)
+            ivh_a = inputs["ivh_a"].float() if "ivh_a" in inputs else None        # bornes report-only (size-loss ivhbounds)
+            ivh_b = inputs["ivh_b"].float() if "ivh_b" in inputs else None
             if "weights" in inputs:
                 class_weights = inputs["weights"].float()
             else:
@@ -253,6 +273,10 @@ def train_epoch(trainLoader, net, ema_net, optimizer, epoch, writer, scaler, arg
             if not args.model_genesis_pretrain:
                 label = label.long()
             unk_voxels, tumor_volumes_in_crop, chosen_segment_mask, tumor_diameters = None, None, None, None
+            y_ivh = None
+            ivh_vol = None
+            ivh_a = None
+            ivh_b = None
             tumor_volumes_in_crop_per_voxel = None
             tumor_diameters_per_voxel = None
             names=None
@@ -287,11 +311,22 @@ def train_epoch(trainLoader, net, ema_net, optimizer, epoch, writer, scaler, arg
                 chosen_segment_mask = chosen_segment_mask.cuda(non_blocking=True)
             if tumor_diameters is not None:
                 tumor_diameters = tumor_diameters.cuda(non_blocking=True)
+            if y_ivh is not None:
+                y_ivh = y_ivh.cuda(non_blocking=True)
+            if ivh_vol is not None:
+                ivh_vol = ivh_vol.cuda(non_blocking=True)
+            if ivh_a is not None:
+                ivh_a = ivh_a.cuda(non_blocking=True)
+            if ivh_b is not None:
+                ivh_b = ivh_b.cuda(non_blocking=True)
        
         step = i + epoch * len(trainLoader) # global steps
         
         optimizer.zero_grad()
-        assert not torch.isnan(img).any(), 'Input is nan'
+        # NaN/inf parfois introduits par l'augmentation (ex: gamma x^g sur des valeurs z-scorees
+        # negatives) sur de rares crops -> on sanitise au lieu de crasher tout le training.
+        if not torch.isfinite(img).all():
+            img = torch.nan_to_num(img, nan=0.0, posinf=0.0, neginf=0.0)
         assert torch.max(img)<=100, f'Input is bigger than 100: {torch.max(img)}'
         assert torch.min(img)>=-100, f'Input is smaller than -100: {torch.min(img)}'
 
@@ -307,6 +342,7 @@ def train_epoch(trainLoader, net, ema_net, optimizer, epoch, writer, scaler, arg
                                 class_weights=class_weights if 'class_weights' in locals() else None,
                                 model_genesis=args.model_genesis_pretrain,
                                 clip_only = args.clip_pretrain, report_embeddings=report_embeddings, dist=dist,
+                                y_ivh=y_ivh, ivh_vol=ivh_vol, ivh_a=ivh_a, ivh_b=ivh_b,
                                 ) # pass class_weights if available, otherwise None
             loss=loss_all['overall']
 
@@ -318,16 +354,23 @@ def train_epoch(trainLoader, net, ema_net, optimizer, epoch, writer, scaler, arg
             scaler.step(optimizer)
             scaler.update()
         else:
-            result = net(img) 
+            # bf16 autocast (enabled=args.bf16) : ~1.5-2x plus rapide sur Ada ; plage fp32 -> stable
+            # (contrairement au fp16 bloque plus haut) ; PAS de GradScaler necessaire en bf16.
+            with torch.autocast(device_type='cuda', dtype=torch.bfloat16, enabled=args.bf16):
+                result = net(img)
+            # losses custom (ball/volume) en FP32 : sous autocast bf16 elles peuvent HANG /
+            # etre tres lentes (kernels distance/sphere) -> on n'autocaste QUE le forward.
+            if args.bf16:
+                result = _to_float32(result)   # forward bf16 -> sorties fp32 pour les losses
             loss_all=lf.calculate_loss(model_output=result, label=label, unk_voxels=unk_voxels, args=args,
-                                matcher=matcher,chosen_segment_mask=chosen_segment_mask,tumor_volumes_report=tumor_volumes_in_crop, 
+                                matcher=matcher,chosen_segment_mask=chosen_segment_mask,tumor_volumes_report=tumor_volumes_in_crop,
                                 tumor_diameters=tumor_diameters,
                                 classes=trainLoader.dataset.classes,input_tensor=img,
                                 class_weights=class_weights if 'class_weights' in locals() else None,
                                 model_genesis=args.model_genesis_pretrain,
                                 clip_only = args.clip_pretrain, report_embeddings=report_embeddings, dist=dist,
+                                y_ivh=y_ivh, ivh_vol=ivh_vol, ivh_a=ivh_a, ivh_b=ivh_b,
                                 ) # pass class_weights if available, otherwise None
-
             loss=loss_all['overall']
             loss.backward()
             
@@ -344,6 +387,8 @@ def train_epoch(trainLoader, net, ema_net, optimizer, epoch, writer, scaler, arg
             loss_meters['Elapsed Time'] = AverageMeter("Elapsed Time", ":6.2f")
 
         for k, v in loss_all.items():
+            if k not in loss_meters:   # clés conditionnelles (ex ivh_presence/ivh_bkg : absentes des batchs sans item-rapport)
+                loss_meters[k] = AverageMeter(k, ":6.4f")
             loss_meters[k].update(v.item(), img.shape[0])
 
         elapsed_time = time.time() - start_epoch_time
@@ -380,6 +425,7 @@ def get_parser():
     parser.add_argument('--dimension', type=str, default='2d', help='2d model or 3d model')
     parser.add_argument('--pretrain', action='store_true', help='if use pretrained weight for init')
     parser.add_argument('--amp', action='store_true', help='if use the automatic mixed precision for faster training')
+    parser.add_argument('--bf16', action='store_true', help='autocast bfloat16 pour le forward (RTX Ada) : ~1.5-2x plus rapide, plage fp32 donc pas l instabilite du fp16, sans GradScaler')
     
     parser.add_argument('--batch_size', default=2, type=int, help='batch size')
     parser.add_argument('--resume', action='store_true', help='if resume training from checkpoint')
@@ -457,6 +503,22 @@ def get_parser():
     parser.add_argument('--iter_per_epoch_override', type=int, default=None, help='Override iter_per_epoch from config (smoke tests / short runs).')
     parser.add_argument('--rotate_override', type=int, default=None, help='Override l angle de rotation (augmentation) : applique [v,v,v].')
     parser.add_argument('--training_size_override', type=int, nargs=3, default=None, help='Override la taille de patch D H W (et window_size).')
+    parser.add_argument('--val_freq', type=int, default=None, help='Override val_freq du config. Ex: 999 = ne jamais valider (pas de best.pth ; utile petits pools ou la val est bruitee -> on garde fold_0_latest.pth = derniere epoch).')
+    # --- Loss de PRESENCE IVH (detection faible-supervisee par rapports ; cf training/ivh_presence_loss.py) ---
+    parser.add_argument('--ivh_flags', type=str, default=None, help='CSV BDMAP_ID,y_ivh (flag rapport IVH par scan, matching exact). Active la loss de presence si --loss contient "ivh_presence".')
+    parser.add_argument('--ivh_lambda', type=float, default=0.1, help='Poids global lambda de la loss de presence IVH (rampe sur --ivh_ramp_epochs).')
+    parser.add_argument('--ivh_beta', type=float, default=1.0, help='Poids beta de la suppression de fond dans la loss de presence.')
+    parser.add_argument('--ivh_gamma', type=float, default=10.0, help='Nettete du LogSumExp pooling (calibre a 10).')
+    parser.add_argument('--ivh_tau_pos', type=float, default=0.42, help='Seuil hinge positif tau+ (p20 des positifs, gamma=10).')
+    parser.add_argument('--ivh_tau_neg', type=float, default=0.30, help='Seuil hinge negatif tau- (p92 des negatifs, gamma=10).')
+    parser.add_argument('--ivh_lambda_neg', type=float, default=0.9, help='Affaiblissement du cote negatif (encode ~14% FN rapport).')
+    parser.add_argument('--ivh_ramp_epochs', type=int, default=10, help='Nb epochs de rampe lineaire de lambda depuis 0.')
+    # --- SIZE-LOSS IVH ORACLE (Kervadec Eq.2 ancre R_pool ; cf training/size_loss.py). Active si --loss contient "ivh_size" ---
+    parser.add_argument('--ivh_size_oracle', type=str, default=None, help='CSV BDMAP_ID,ivh_ml : volume IVH oracle par cas _0 (cible du size-loss).')
+    parser.add_argument('--ivh_size_lambda', type=float, default=0.5, help='Poids lambda du size-loss IVH (rampe sur --ivh_ramp_epochs).')
+    parser.add_argument('--ivh_size_tol', type=float, default=0.1, help='Tolerance relative de la bande [±tol]*V (0.1 = ±10%).')
+    parser.add_argument('--ivh_size_dil', type=int, default=15, help='Dilatation (mm/voxels 1mm) du ventricule pour l ancre R_pool.')
+    parser.add_argument('--ivh_bounds_table', type=str, default=None, help='CSV BDMAP_ID,a_ml,b_ml : bornes report-only du size-loss (active si --loss contient "ivhbounds").')
 
 
 
@@ -486,6 +548,11 @@ def get_parser():
     for key, value in config.items():
         if not hasattr(args, key):
             setattr(args, key, value)
+
+    # val_freq : override CLI (ex 999 pour ne jamais valider -> pas de best.pth bruite sur
+    # les petits pools X5/X10, on garde fold_0_latest.pth) ; sinon valeur du config.
+    if getattr(args, 'val_freq', None) is None:
+        args.val_freq = config['val_freq']
 
     if args.multi_ch_tumor:
         #overwrites the arguments in config file
@@ -599,6 +666,9 @@ def main_worker(proc_idx, ngpus_per_node, fold_idx, args, result_dict=None, trai
             torch.set_deterministic(True)
         torch.backends.cudnn.benchmark = False
         torch.backends.cudnn.deterministic = True
+    else:
+        # tailles d'entree FIXES (patch 128^3) -> cudnn.benchmark accelere les conv 3D (~10-30%)
+        torch.backends.cudnn.benchmark = True
 
     # set process specific info
     args.proc_idx = proc_idx
