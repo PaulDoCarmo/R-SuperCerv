@@ -58,7 +58,7 @@ The segmentation network is a 3D MedFormer with 15 output classes: 12 brain stru
 | Cohort | Content | Use |
 |---|---|---|
 | RSNA | 359 CT scans with ICH, IVH and PHE masks | 305 train, 54 test |
-| CHUM (private) | 201 CT scans with French reports: 65 initial, 136 follow-up | report supervision; 65 masks for evaluation |
+| CHUM (private) | 201 CT scans with French reports (65 initial, 136 follow-up), later extended to 275 for the IVH volume experiments | report supervision; masks of the initial scans for evaluation (65 in the first batch) |
 
 The CHUM masks are never used as voxel labels. Besides evaluation, they give the target volume in the "true volume" experiments and were used to set a few loss constants (volume tolerance, presence thresholds, IVH volume bounds). No data or model weights are included in this repository.
 
@@ -100,7 +100,7 @@ The data are not public, so these scripts document the experiments rather than r
 
 ## Limitations
 
-- 201 report scans, while R-Super was designed for thousands. A small gain at larger scale cannot be ruled out.
+- 201 to 275 report scans, while R-Super was designed for thousands. A small gain at larger scale cannot be ruled out.
 - The LLM extraction was scored on only 12 annotated reports.
 
 ## Credits

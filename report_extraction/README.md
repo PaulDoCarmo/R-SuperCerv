@@ -34,7 +34,7 @@ python build_ivh_flags.py --input $RE/format/prompt6/<file>_formated.csv --outpu
 
 `LLM_inference/LLM_inference.py` keeps the six versions of the prompt. Prompt 6 is prompt 5 plus indirect descriptions of IVH, such as blood "reaching the third ventricle".
 
-`metadata_prompt6/` is read by the IVH experiments and `metadata/` by the ICH ones.
+All reported results use prompt 6. The pipelines write its tables to `metadata_prompt6/`, which the IVH scripts read. The ICH scripts read `metadata/`, so copy the prompt 6 tables there before running them.
 
 ## Volume
 
