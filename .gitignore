@@ -1,4 +1,17 @@
-report_env/
-organ_masks_env/
+# environments and secrets
+*_env/
+.venv/
 secrets.sh
+
+# Python
+__pycache__/
+*.pyc
+
+# data, weights and outputs: never commit them
+*.nii.gz
+*.npz
+*.pth
+*.csv
+logs/
+
 docs/
