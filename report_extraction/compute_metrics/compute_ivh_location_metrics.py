@@ -2,7 +2,7 @@ import argparse
 
 import pandas as pd
 
-from metrics_utils import build_output_paths, list_csv_files, parse_bool
+from metrics_utils import METRICS_ROOT, build_output_paths, list_csv_files, parse_bool
 
 
 def normalize_location(value: object) -> str:
@@ -299,7 +299,7 @@ def main() -> int:
     parser.add_argument("--formatted_results", required=True, help="Formatted results CSV file")
     parser.add_argument(
         "--output_root",
-        default="/home/pauldcrm/links/scratch/R-SuperCerv/report_extraction/metrics",
+        default=METRICS_ROOT,
         help="Root output directory",
     )
     parser.add_argument(

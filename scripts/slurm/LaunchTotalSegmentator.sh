@@ -1,29 +1,31 @@
 #!/bin/bash
 #SBATCH --job-name=TotalSeg_R-SuperCerv       # Nom du job
-#SBATCH --account=rrg-josedolz          # REMPLACEZ par votre groupe de recherche (ex: def-professeur)
+#SBATCH --account=def-yourgroup
 #SBATCH --time=05:00:00                       # Temps alloué (1 heure est large pour un ou deux scans)
 #SBATCH --nodes=1                             # Un seul nœud
 #SBATCH --gpus-per-node=1                     # Demande 1 GPU (essentiel pour TotalSegmentator)
 #SBATCH --cpus-per-task=8                     # 8 cœurs CPU pour accélérer le prétraitement et la lecture NIfTI
-#SBATCH --output=/home/pauldcrm/links/scratch/R-SuperCerv/logs/%x-%j.out                    # Fichier de log standard (NomDuJob-ID.out)
-#SBATCH --error=/home/pauldcrm/links/scratch/R-SuperCerv/logs/%x-%j.err                     # Fichier de log d'erreur (NomDuJob-ID.err)
+#SBATCH --output=logs/%x-%j.out                    # Fichier de log standard (NomDuJob-ID.out)
+#SBATCH --error=logs/%x-%j.err                     # Fichier de log d'erreur (NomDuJob-ID.err)
 
+: "${RSUPER_DATA:?Set RSUPER_DATA to the data folder}"
+REPO="${SLURM_SUBMIT_DIR:-$PWD}"   # submit from the repository root
 module purge
 
 module load StdEnv/2023 gcc/12.3 python/3.11 arrow/17.0.0 cuda/12.2 vtk
 
-source /home/pauldcrm/links/projects/rrg-josedolz/pauldcrm/R-SuperCerv/organ_masks/organ_masks_env/bin/activate
+source "$HOME/envs/totalseg/bin/activate"
 
-export HOME="/home/pauldcrm/links/scratch/R-SuperCerv/organ_masks"
+export HOME="$RSUPER_DATA/organ_masks"
 
-# source /home/pauldcrm/links/projects/rrg-josedolz/pauldcrm/R-SuperCerv/organ_masks/secrets.sh
+# source $REPO/organ_masks/secrets.sh
 # totalseg_set_license -l "$TOTALSEG_LICENSE"
 
-WEIGHTS_DIR="/home/pauldcrm/links/scratch/R-SuperCerv/organ_masks"
-DOSSIER_ENTREE="/home/pauldcrm/links/scratch/data_laurent/test_cases 2026_04_22/"
-DOSSIER_SORTIE="/home/pauldcrm/links/scratch/R-SuperCerv/organ_masks/segmentations_organes"
-FICHIER_SCAN="ID_ca7bbeab_instUid_ID_a3bc73b11.nii.gz"
-DOSSIER_SCAN="/home/pauldcrm/links/scratch/data_laurent/test_cases 2026_04_22/"
+WEIGHTS_DIR="$RSUPER_DATA/organ_masks"
+DOSSIER_ENTREE="$RSUPER_DATA/rsna_masks/NIFTI/vols"
+DOSSIER_SORTIE="$RSUPER_DATA/organ_masks/segmentations_organes"
+FICHIER_SCAN=""                               # --scan <ID>.nii.gz avec --dossier-scan ""
+DOSSIER_SCAN="$RSUPER_DATA/rsna_masks/NIFTI/vols"
 
 while [[ $# -gt 0 ]]; do
     case "$1" in

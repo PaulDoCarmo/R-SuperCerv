@@ -12,15 +12,15 @@
 # Usage :
 #   bash run_totalseg_local.sh <input_dir> [output_dir]
 #   # ex. branche MASQUES :
-#   bash run_totalseg_local.sh /mnt/Data/data_paul/data_laurent/NIFTI/vols
+#   bash run_totalseg_local.sh $RSUPER_DATA/rsna_masks/NIFTI/vols
 #   # ex. branche RAPPORTS :
-#   bash run_totalseg_local.sh /mnt/Data/data_paul/reports_ct
+#   bash run_totalseg_local.sh $RSUPER_DATA/reports_ct
 #
 # Pour un long batch sans bloquer le terminal, detacher :
 #   nohup bash run_totalseg_local.sh <input_dir> < /dev/null > $D/logs/totalseg_batch.log 2>&1 &
 set -eu
 
-D="${RSUPER_DATA:-/mnt/Data/data_paul}"
+D="${RSUPER_DATA:?Set RSUPER_DATA to the data folder}"
 IN="${1:?usage: run_totalseg_local.sh <input_dir> [output_dir]}"
 OUT="${2:-$D/organ_masks/segmentations}"
 LOGDIR="$D/logs/totalseg"; mkdir -p "$OUT" "$LOGDIR"

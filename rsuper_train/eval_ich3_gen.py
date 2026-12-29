@@ -4,13 +4,13 @@ Compare Dice sur : (a) test set RSNA (in-domain, _gt.npz 15-ch) vs (b) GT-rappor
 (hors-domaine, masque natif resample a la volee). Sortie: CSV + medianes par classe/domaine/modele.
 Lancer depuis rsuper_train/ apres le sweep15."""
 import sys, os, glob, yaml, numpy as np, pandas as pd, torch, SimpleITK as sitk
-D = os.environ.get("RSUPER_DATA", "/mnt/Data/data_paul")
+D = os.environ.get("RSUPER_DATA") or sys.exit("Set RSUPER_DATA to the data folder")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from eval_ich import build_args, load_model
 from inference.inference3d import inference_sliding_window
 
 NPZ3 = f"{D}/dataset_ich3_full_npz"; RNPZ = f"{D}/dataset_ich_reports_npz"; MM = f"{D}/dataset_ich_reports_1mm"
-SEG = f"{D}/CT-Reports/FINAL - Batch 1/matched_segmentations"
+SEG = os.environ.get("CHUM_MASKS", f"{D}/CT-Reports/matched_segmentations")   # masques CHUM <ID>.nii.gz (evaluation)
 CLASSES = yaml.safe_load(open(f"{NPZ3}/list/label_names.yaml"))          # 15, tries
 LES = {"ICH": CLASSES.index("ich_lesion"), "IVH": CLASSES.index("ivh_lesion"), "PHE": CLASSES.index("phe_lesion")}
 LAB = {"ICH": 1, "IVH": 2, "PHE": 3}
@@ -27,7 +27,7 @@ def run(net, margs, img):
     return p[0]  # (C,Z,Y,X)
 
 def eval_model(name, ckpt):
-    margs = build_args(f"{D}/config_placeholder", CLASSES) if False else build_args("config/ich/medformer_3d.yaml", CLASSES)
+    margs = build_args("config/ich/medformer_3d.yaml", CLASSES)
     net = load_model(margs, CLASSES, ckpt, use_ema=True)
     rows = []
     # (a) RSNA test
@@ -42,6 +42,8 @@ def eval_model(name, ckpt):
                 rows.append(dict(model=name, domain="RSNA_test", cls=cl,
                                  dice=dice((prob[ci].numpy() > 0.5), gt[ci] > 0)))
     # (b) CHUM reports (_0 valides)
+    if not os.path.isdir(SEG):
+        sys.exit(f"CHUM masks not found: {SEG} (set CHUM_MASKS)")
     valid = list(pd.read_csv(f"{D}/report_extraction/valid_mask_ids.csv")["BDMAP_ID"])
     for cid in valid:
         f = f"{RNPZ}/{cid}.npz"; mm = f"{MM}/{cid}.nii.gz"; sg = f"{SEG}/{cid}.nii.gz"

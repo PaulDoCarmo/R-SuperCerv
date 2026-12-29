@@ -6,7 +6,7 @@
 #   bash run_ivh_oracle_rsna.sh prepare   # construit le combiné (exige metadata RSNA)
 #   bash run_ivh_oracle_rsna.sh all        # prepare puis 2 runs
 set -uo pipefail
-D="${RSUPER_DATA:-/mnt/Data/data_paul}"
+D="${RSUPER_DATA:?Set RSUPER_DATA to the data folder}"
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LOGD="$D/logs/ivh_size"; mkdir -p "$LOGD"; MASTER="$LOGD/oracle_rsna.log"
 source "$HOME/envs/rsuper/bin/activate"; export CUDA_VISIBLE_DEVICES=0 MPLCONFIGDIR=/tmp/mpl

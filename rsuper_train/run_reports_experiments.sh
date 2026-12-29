@@ -11,7 +11,7 @@
 # Puis EVAL des 5 (+ baselines stage-1) : Dice ICH/IVH/PHE sur RSNA-test + GT-rapports CHUM.
 #   tmux new -d -s rexp "bash run_reports_experiments.sh"
 set -uo pipefail
-D="${RSUPER_DATA:-/mnt/Data/data_paul}"
+D="${RSUPER_DATA:?Set RSUPER_DATA to the data folder}"
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LOGD="$D/logs/reports_exp"; mkdir -p "$LOGD"; MASTER="$LOGD/master.log"
 source "$HOME/envs/rsuper/bin/activate"

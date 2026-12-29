@@ -19,6 +19,8 @@ import sys
 
 import numpy as np
 
+DATA = os.environ.get("RSUPER_DATA") or sys.exit("Set RSUPER_DATA to the data folder")
+
 
 def best_val_dice(logdir):
     from tensorboard.backend.event_processing.event_accumulator import EventAccumulator
@@ -48,10 +50,10 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--names", nargs="+",
                    default=["R0_base", "R1_lrlo", "R2_lrhi", "R3_patch", "R4_aug"])
-    p.add_argument("--exp_dir", default="/home/pauldcrm/links/scratch/R-SuperCerv/exp/ich")
-    p.add_argument("--log_dir", default="/home/pauldcrm/links/scratch/R-SuperCerv/log/ich")
-    p.add_argument("--eval_dir", default="/home/pauldcrm/links/scratch/R-SuperCerv/eval/grid")
-    p.add_argument("--out", default="/home/pauldcrm/links/scratch/R-SuperCerv/eval/grid_comparison.csv")
+    p.add_argument("--exp_dir", default=f"{DATA}/exp/ich")
+    p.add_argument("--log_dir", default=f"{DATA}/log/ich")
+    p.add_argument("--eval_dir", default=f"{DATA}/eval/grid")
+    p.add_argument("--out", default=f"{DATA}/eval/grid_comparison.csv")
     p.add_argument("--gpu", default="0")
     args = p.parse_args()
     os.makedirs(args.eval_dir, exist_ok=True)

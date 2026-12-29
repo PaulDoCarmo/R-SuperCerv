@@ -21,7 +21,7 @@ from functools import reduce
 import copy
 
 
-DEBUG_OUTPUT_ROOT = os.environ.get("RSUPER_DEBUG_ROOT", "/home/pauldcrm/links/scratch/R-SuperCerv/debug")
+DEBUG_OUTPUT_ROOT = os.environ.get("RSUPER_DEBUG_ROOT", os.path.join(os.environ.get("RSUPER_DATA", "."), "debug"))
 LOSS_CHECKING_DIR = os.path.join(DEBUG_OUTPUT_ROOT, "LossChecking")
 # Dumps de "sanity" (images/labels/loss en .nii.gz) DESACTIVES par defaut.
 # Mettre RSUPER_SANITY=1 pour les reactiver (ils iront dans DEBUG_OUTPUT_ROOT).

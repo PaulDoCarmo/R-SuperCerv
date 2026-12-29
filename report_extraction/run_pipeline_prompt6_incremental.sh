@@ -15,10 +15,10 @@
 #   bash run_pipeline_prompt6_incremental.sh merge        # phase C (fusion + metadata)
 #   bash run_pipeline_prompt6_incremental.sh all          # A puis B puis C
 set -uo pipefail
-D="${RSUPER_DATA:-/mnt/Data/data_paul}"
+D="${RSUPER_DATA:?Set RSUPER_DATA to the data folder}"
 RE="$D/report_extraction"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-NEW_TXT="${NEW_TXT:-$D/CT-Reports/FINAL_275_2026_08_06/matched_reports}"   # dossier .txt du nouveau lot
+NEW_TXT="${NEW_TXT:-$D/CT-Reports/matched_reports}"   # dossier .txt du nouveau lot
 PID=6
 TAG="Qwen2.5-72B-Instruct-AWQ"
 EXIST_RAW="$RE/raw/prompt6/results_${TAG}_prompt6.csv"          # raw canonique (à étendre)

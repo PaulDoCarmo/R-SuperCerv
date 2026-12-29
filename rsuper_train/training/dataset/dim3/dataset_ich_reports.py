@@ -21,7 +21,7 @@ import  importlib
 from pathlib import Path
 
 
-DEBUG_OUTPUT_ROOT = os.environ.get("RSUPER_DEBUG_ROOT", "/home/pauldcrm/links/scratch")
+DEBUG_OUTPUT_ROOT = os.environ.get("RSUPER_DEBUG_ROOT", os.path.join(os.environ.get("RSUPER_DATA", "."), "debug"))
 
 
 def normalize_no_lesion(col: pd.Series) -> pd.Series:

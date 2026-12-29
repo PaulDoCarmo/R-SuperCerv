@@ -2,7 +2,7 @@
 # launch_grid.sh -- Lance les 5 runs du grid d'hyperparametres en parallele (1 GPU chacun).
 # A executer sur un noeud de LOGIN (il fait juste des sbatch).
 #
-#   bash launch_grid.sh
+#   bash scripts/slurm/launch_grid.sh
 #
 # Grid (un facteur a la fois autour de la baseline R0) :
 #   name      lr       patch (D H W)   rotation   port
@@ -12,7 +12,10 @@
 #   R3_patch  6e-4     96  128 128     30         patch anisotropie-aware (moins de Z)
 #   R4_aug    6e-4     128 128 128     12         augmentation moins agressive
 
-TRAIN_ONE=/home/pauldcrm/links/projects/rrg-josedolz/pauldcrm/R-SuperCerv/rsuper_train/train_one.sh
+: "${RSUPER_DATA:?Set RSUPER_DATA to the data folder}"
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+cd "$REPO" && mkdir -p logs
+TRAIN_ONE="$REPO/scripts/slurm/train_one.sh"
 
 # "name lr td th tw rot port"
 configs=(
@@ -33,4 +36,4 @@ done
 
 echo
 echo "5 jobs soumis. Suivi : squeue -u \$USER"
-echo "Best-models attendus dans : /home/pauldcrm/links/scratch/R-SuperCerv/exp/ich/ich_<name>/fold_0_best.pth"
+echo "Best-models attendus dans : $RSUPER_DATA/exp/ich/ich_<name>/fold_0_best.pth"

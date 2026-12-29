@@ -4,23 +4,25 @@
 #   - fold 0 seul      (comparaison 1-contre-1 equitable vs MedFormer unique)
 # Job Slurm GPU (~15-30 min). A lancer QUAND les folds sont entraines.
 #
-#   sbatch predict.sh
+#   sbatch nnunet/predict.sh
 #
 #SBATCH --job-name=nnunet_predict
-#SBATCH --account=rrg-josedolz
+#SBATCH --account=def-yourgroup
 #SBATCH --time=01:00:00
 #SBATCH --nodes=1
 #SBATCH --gpus-per-node=1
 #SBATCH --cpus-per-task=8
-#SBATCH --output=/home/pauldcrm/links/scratch/R-SuperCerv/logs/%x-%j.out
-#SBATCH --error=/home/pauldcrm/links/scratch/R-SuperCerv/logs/%x-%j.err
+#SBATCH --output=logs/%x-%j.out
+#SBATCH --error=logs/%x-%j.err
 
+: "${RSUPER_DATA:?Set RSUPER_DATA to the data folder}"
+REPO="${SLURM_SUBMIT_DIR:-$PWD}"   # submit from the repository root
 module purge
-source /home/pauldcrm/links/projects/rrg-josedolz/pauldcrm/R-SuperCerv/nnunet/nnunet_paths.sh
+source "$REPO/nnunet/nnunet_paths.sh"
 
 DS=Dataset$(printf %03d $DATASET_ID)_${DATASET_NAME}
 IN="$nnUNet_raw/$DS/imagesTs"
-OUT=/home/pauldcrm/links/scratch/R-SuperCerv/nnUNet_predictions
+OUT="$RSUPER_DATA/nnUNet_predictions"
 TR="${TRAINER:-nnUNetTrainer}"
 
 echo "=== Prediction ENSEMBLE 5-fold (papier) ==="

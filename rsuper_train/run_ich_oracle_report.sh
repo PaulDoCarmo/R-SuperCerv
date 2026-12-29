@@ -5,7 +5,7 @@
 # ORDRE : attend fin de l'IVH -> PHASE1 tol0.4 (5 runs) + éval -> PHASE2 tol0.1 (4 runs) + éval.
 #   tmux new -d -s ichor "bash run_ich_oracle_report.sh"
 set -uo pipefail
-D="${RSUPER_DATA:-/mnt/Data/data_paul}"
+D="${RSUPER_DATA:?Set RSUPER_DATA to the data folder}"
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LOGD="$D/logs/reports_exp"; mkdir -p "$LOGD"; MASTER="$LOGD/oracle_report.log"
 source "$HOME/envs/rsuper/bin/activate"; export CUDA_VISIBLE_DEVICES=0 MPLCONFIGDIR=/tmp/mpl

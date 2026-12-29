@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
+D="${RSUPER_DATA:?Set RSUPER_DATA to the data folder}"
 
 RAW_INPUT="${1:-}"
-GROUND_TRUTH_JSON="${2:-/home/pauldcrm/links/scratch/R-SuperCerv/report_extraction/ground_truth_from_json.csv}"
+GROUND_TRUTH_JSON="${2:-$D/report_extraction/ground_truth_from_json.csv}"
 
 shift_count=0
 if [[ -n "$RAW_INPUT" ]]; then shift_count=$((shift_count + 1)); fi
@@ -49,8 +50,8 @@ if [[ ! -f "$GROUND_TRUTH_JSON" ]]; then
   exit 1
 fi
 
-POSTPROCESSED_ROOT="/home/pauldcrm/links/scratch/R-SuperCerv/report_extraction/post_processed"
-FORMATTED_ROOT="/home/pauldcrm/links/scratch/R-SuperCerv/report_extraction/format"
+POSTPROCESSED_ROOT="$D/report_extraction/post_processed"
+FORMATTED_ROOT="$D/report_extraction/format"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 RUN_ALL="$SCRIPT_DIR/run_all_metrics.sh"
 

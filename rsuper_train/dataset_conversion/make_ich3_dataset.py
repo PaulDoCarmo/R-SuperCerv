@@ -19,7 +19,7 @@ Exemple (celui utilise pour ce projet) :
   python make_ich3_dataset.py \
     --src_npz  $D/dataset_ich_full_npz \
     --masks_1mm $D/dataset_ich_full_1mm \
-    --raw_masks $D/data_laurent/NIFTI/masks \
+    --raw_masks $D/rsna_masks/NIFTI/masks \
     --out      $D/dataset_ich3_full_npz \
     --add_labels 2:ivh_lesion,3:phe_lesion \
     --trainval_ids $D/splits/trainval_ids.csv --trainval_out $D/dataset_ich3_full_npz_trainval \

@@ -4,12 +4,13 @@ RSNA (in-domaine masques) et CHUM (domaine des rapports). Lit eval/reports_exp_e
 Histoire : reports-only from-scratch marche pour l'ICH ; size-loss > ancre seule ; sur masques
 les rapports degradent surtout RSNA (specialisation CHUM). python plot_reports_experiments.py
 """
+import sys
 import os, numpy as np, pandas as pd
 import matplotlib; matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.patches import Patch
 
-D = os.environ.get("RSUPER_DATA", "/mnt/Data/data_paul")
+D = os.environ.get("RSUPER_DATA") or sys.exit("Set RSUPER_DATA to the data folder")
 df = pd.read_csv(f"{D}/eval/reports_exp_eval.csv")
 med = df.groupby(["model", "cls", "domain"]).dice.median().reset_index()
 

@@ -4,7 +4,7 @@
 # Ecrit dans metadata_prompt6/ (ne TOUCHE PAS le pipeline prompt5 en place).
 #   tmux new -d -s p6 "bash run_pipeline_prompt6.sh"
 set -uo pipefail
-D="${RSUPER_DATA:-/mnt/Data/data_paul}"
+D="${RSUPER_DATA:?Set RSUPER_DATA to the data folder}"
 RE="$D/report_extraction"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PID=6

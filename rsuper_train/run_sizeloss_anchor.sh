@@ -5,7 +5,7 @@
 # collapse observe sans ancre. Base = stage-1 15-cls X25. Sequentiel, 1 GPU, tmux.
 #   tmux new -d -s slanchor "bash run_sizeloss_anchor.sh"
 set -uo pipefail
-D="${RSUPER_DATA:-/mnt/Data/data_paul}"
+D="${RSUPER_DATA:?Set RSUPER_DATA to the data folder}"
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LOGD="$D/logs/sizeloss_anchor"; mkdir -p "$LOGD"
 MASTER="$LOGD/master.log"

@@ -12,7 +12,7 @@
 
 set -euo pipefail
 
-ENV_DIR="${1:-/home/pauldcrm/links/projects/rrg-josedolz/pauldcrm/R-SuperCerv/rsuper_train/rsuper_env}"
+ENV_DIR="${1:-$HOME/envs/rsuper}"
 
 module purge
 module load StdEnv/2023 python/3.10

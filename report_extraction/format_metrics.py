@@ -1,9 +1,12 @@
+import sys
 import argparse
 import os
 import re
 import unicodedata
 
 import pandas as pd
+
+DATA = os.environ.get("RSUPER_DATA") or sys.exit("Set RSUPER_DATA to the data folder")
 
 
 MAPPING_ANATOMIQUE = {
@@ -243,7 +246,7 @@ def main() -> int:
     parser.add_argument("--input", required=True, help="Input CSV file")
     parser.add_argument(
         "--output_root",
-        default="/home/pauldcrm/links/scratch/R-SuperCerv/report_extraction/format",
+        default=f"{DATA}/report_extraction/format",
         help="Root output directory",
     )
     parser.add_argument(

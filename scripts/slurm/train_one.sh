@@ -3,28 +3,30 @@
 # Lance via launch_grid.sh (qui passe les variables RUN_* par --export).
 # Job Slurm GPU (Trillium / Alliance).
 #
-#SBATCH --account=rrg-josedolz
+#SBATCH --account=def-yourgroup
 #SBATCH --time=06:00:00
 #SBATCH --requeue
 #SBATCH --nodes=1
 #SBATCH --gpus-per-node=1
 #SBATCH --cpus-per-task=8
-#SBATCH --output=/home/pauldcrm/links/scratch/R-SuperCerv/logs/%x-%j.out
-#SBATCH --error=/home/pauldcrm/links/scratch/R-SuperCerv/logs/%x-%j.err
+#SBATCH --output=logs/%x-%j.out
+#SBATCH --error=logs/%x-%j.err
 
+: "${RSUPER_DATA:?Set RSUPER_DATA to the data folder}"
+REPO="${SLURM_SUBMIT_DIR:-$PWD}"   # submit from the repository root
 module purge
 module load StdEnv/2023 python/3.10
-source /home/pauldcrm/links/projects/rrg-josedolz/pauldcrm/R-SuperCerv/rsuper_train/rsuper_env/bin/activate
+source "$HOME/envs/rsuper/bin/activate"
 
 export MPLCONFIGDIR="${SLURM_TMPDIR:-/tmp}/mpl"; mkdir -p "$MPLCONFIGDIR"
 
-RTRAIN=/home/pauldcrm/links/projects/rrg-josedolz/pauldcrm/R-SuperCerv/rsuper_train
+RTRAIN="$REPO/rsuper_train"
 cd "$RTRAIN"
 
-DATA=/home/pauldcrm/links/scratch/R-SuperCerv/dataset_ich_npz_trainval   # vue TRAINVAL (test held-out exclu)
-EXP=/home/pauldcrm/links/scratch/R-SuperCerv/exp
-LOG=/home/pauldcrm/links/scratch/R-SuperCerv/log
-AUG=/home/pauldcrm/links/scratch/R-SuperCerv/ich_augmented
+DATA="$RSUPER_DATA/dataset_ich_npz_trainval"   # vue TRAINVAL (test held-out exclu)
+EXP="$RSUPER_DATA/exp"
+LOG="$RSUPER_DATA/log"
+AUG="$RSUPER_DATA/ich_augmented"
 mkdir -p "$EXP" "$LOG" "$AUG"
 
 # Variables passees par launch_grid.sh (--export)

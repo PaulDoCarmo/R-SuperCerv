@@ -9,7 +9,7 @@
 #   heavy : 60 ep, lr 1e-4 (régime habituel)   |   light : 25 ep, lr 5e-5 (fine-tune conservateur)
 #   tmux new -d -s ivhsize "bash run_ivh_size.sh"
 set -uo pipefail
-D="${RSUPER_DATA:-/mnt/Data/data_paul}"
+D="${RSUPER_DATA:?Set RSUPER_DATA to the data folder}"
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LOGD="$D/logs/ivh_size"; mkdir -p "$LOGD"; MASTER="$LOGD/master.log"
 source "$HOME/envs/rsuper/bin/activate"; export CUDA_VISIBLE_DEVICES=0 MPLCONFIGDIR=/tmp/mpl

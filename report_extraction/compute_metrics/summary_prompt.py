@@ -5,8 +5,9 @@ from typing import Any
 
 import pandas as pd
 
+from metrics_utils import METRICS_ROOT
 
-DEFAULT_METRICS_ROOT = "/home/pauldcrm/links/scratch/R-SuperCerv/report_extraction/metrics"
+
 
 
 def load_prompt_summary(path: str, model: str) -> tuple[list[str], dict[str, str]]:
@@ -40,12 +41,12 @@ def main() -> int:
     )
     parser.add_argument(
         "--metrics_root",
-        default=DEFAULT_METRICS_ROOT,
+        default=METRICS_ROOT,
         help="Root metrics folder (default: /.../report_extraction/metrics)",
     )
     parser.add_argument(
         "--output_dir",
-        default=DEFAULT_METRICS_ROOT,
+        default=METRICS_ROOT,
         help="Output folder (default: metrics root)",
     )
     args = parser.parse_args()

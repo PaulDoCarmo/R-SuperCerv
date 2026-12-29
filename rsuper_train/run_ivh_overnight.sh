@@ -4,7 +4,7 @@
 # Heavy = 60ep / lr 1e-4 / crop 144 / _0-only (reports_baseline0_train). ~6.7h/run.
 #   tmux new -d -s ivhnuit "bash run_ivh_overnight.sh"
 set -uo pipefail
-D="${RSUPER_DATA:-/mnt/Data/data_paul}"
+D="${RSUPER_DATA:?Set RSUPER_DATA to the data folder}"
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LOGD="$D/logs/ivh_size"; mkdir -p "$LOGD"; MASTER="$LOGD/overnight.log"
 source "$HOME/envs/rsuper/bin/activate"; export CUDA_VISIBLE_DEVICES=0 MPLCONFIGDIR=/tmp/mpl

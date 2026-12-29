@@ -13,11 +13,11 @@
 #   bash build_reports_npz_incremental.sh npz        # build+resample+npz (CPU) + intégration
 #   bash build_reports_npz_incremental.sh all
 set -uo pipefail
-D="${RSUPER_DATA:-/mnt/Data/data_paul}"
+D="${RSUPER_DATA:?Set RSUPER_DATA to the data folder}"
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"          # rsuper_train
 DC="$REPO/dataset_conversion"
 NEW_IDS="${NEW_IDS:-$D/report_extraction/reports_newbatch.csv}"  # colonne ID = stems <patient>_<0|1>
-VOLS_SRC="${VOLS_SRC:-$D/CT-Reports/FINAL_275_2026_08_06/matched_volumes}"
+VOLS_SRC="${VOLS_SRC:-$D/CT-Reports/matched_volumes}"
 REPORTS_CT="$D/reports_ct"                                        # set canonique de CT (symlinks)
 STAGE="$D/_staging_reports_npz74"
 NPZ_FINAL="$D/dataset_ich_reports_npz"                            # destination partagée (201 -> 275)

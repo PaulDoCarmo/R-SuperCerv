@@ -7,13 +7,13 @@
 #   - qwen2-5-72b-awq : --max-model-len 8192 (le defaut 32768 fait OOM sur 48 GB ; rapports courts).
 #   - modele lu EN LOCAL (pre-telecharge dans HFModels/) -> HF_HUB_OFFLINE=1.
 #   - GPU PARTAGE : verifier `nvidia-smi` avant (le 72B AWQ ~40 GB + KV ~3 GB exige ~44 GB libres ;
-#     si atibi ou autre occupe le GPU -> attendre, sinon OOM au chargement).
+#     si un autre job occupe le GPU -> attendre, sinon OOM au chargement).
 #
 # Usage :
 #   bash serve_llm_local.sh [DATA_PATH] [SAVE_PATH] [LLM_NAME] [GPU] [GPU_UTIL] [PROMPT_ID]
 #   defaut : reports.csv -> results.csv, qwen2-5-72b-awq, GPU 0, util 0.92, prompt 5
 set -euo pipefail
-D="${RSUPER_DATA:-/mnt/Data/data_paul}"
+D="${RSUPER_DATA:?Set RSUPER_DATA to the data folder}"
 RE="$D/report_extraction"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 

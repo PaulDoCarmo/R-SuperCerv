@@ -3,7 +3,7 @@
 #   bash eval_ich_reports.local.sh [CKPT] [SPLIT_CSV] [SAVE_CSV]
 # defaut : stage1 best-model, split _0 (reports_baseline0_test), sortie eval/.
 set -uo pipefail
-D="${RSUPER_DATA:-/mnt/Data/data_paul}"
+D="${RSUPER_DATA:?Set RSUPER_DATA to the data folder}"
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CKPT="${1:-$D/exp/ich/ich_stage1_13cls/fold_0_best.pth}"
 SPLIT="${2:-$D/splits/reports_baseline0_test_ids.csv}"

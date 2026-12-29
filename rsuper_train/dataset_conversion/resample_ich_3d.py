@@ -31,6 +31,7 @@ PAS de fenetrage HU ici : la normalisation d'intensite (fenetre cerveau [0,100]
 + z-score) se fait a l'etape C-2.
 """
 
+import sys
 import argparse
 import os
 import uuid
@@ -43,6 +44,8 @@ import nibabel as nib
 import SimpleITK as sitk
 
 from resample_utils import ResampleXYZAxis, ResampleLabelToRef, reorient_image
+
+DATA = os.environ.get("RSUPER_DATA") or sys.exit("Set RSUPER_DATA to the data folder")
 
 sitk.ProcessObject_SetGlobalDefaultNumberOfThreads(8)
 
@@ -151,14 +154,14 @@ def main():
     p = argparse.ArgumentParser(
         description="Reechantillonne le dataset ICH en 1x1x1 mm (format MedFormer nii).",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter)
-    p.add_argument("--src_path", default="/home/pauldcrm/links/scratch/R-SuperCerv/dataset_ich",
+    p.add_argument("--src_path", default=f"{DATA}/dataset_ich",
                    help="Dataset ICH (sortie de build_ich_dataset.py). CT = <ID>/ct.nii.gz.")
-    p.add_argument("--label_path", default="/home/pauldcrm/links/scratch/R-SuperCerv/dataset_ich",
+    p.add_argument("--label_path", default=f"{DATA}/dataset_ich",
                    help="Meme dossier que src par defaut : labels = <ID>/segmentations/<label>.nii.gz.")
-    p.add_argument("--tgt_path", default="/home/pauldcrm/links/scratch/R-SuperCerv/dataset_ich_1mm",
+    p.add_argument("--tgt_path", default=f"{DATA}/dataset_ich_1mm",
                    help="Destination (format MedFormer nii, 1 mm).")
     p.add_argument("--label_yaml",
-                   default="/home/pauldcrm/links/scratch/R-SuperCerv/dataset_ich/label_names_ich.yaml",
+                   default=f"{DATA}/dataset_ich/label_names_ich.yaml",
                    help="YAML listant les classes a reechantillonner. Si absent : auto-detection.")
     p.add_argument("--spacing", type=float, nargs=3, default=[1.0, 1.0, 1.0],
                    help="Espacement cible (mm).")

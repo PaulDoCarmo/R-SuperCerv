@@ -12,7 +12,7 @@ canonique attendue par R-Super :
           ich_lesion.nii.gz       = (masque_origine == ICH_LABEL), binaire uint8
 
 Contexte :
-- Les masques d'origine (data_laurent/NIFTI/masks) encodent 1=ICH, 2=IVH, 3=PHE.
+- Les masques d'origine (rsna_masks/NIFTI/masks) encodent 1=ICH, 2=IVH, 3=PHE.
   Ici on n'extrait QUE l'ICH (label 1) : c'est la cible du stage 1.
 - On n'inclut PAS de masque d'organe. Pour l'entrainement sur masques seuls,
   seul le canal lesion est necessaire. Les masques d'organes (TotalSegmentator)
@@ -37,6 +37,8 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 import numpy as np
 import nibabel as nib
 
+DATA = os.environ.get("RSUPER_DATA") or sys.exit("Set RSUPER_DATA to the data folder")
+
 
 # Les 12 structures cerebrales (TotalSegmentator -ta brain_structures) ajoutees comme
 # canaux au STAGE 2 (mode --with_structures). Doit == label_names_ich_organs.yaml.
@@ -53,14 +55,14 @@ def parse_args():
         description="Assemble CT + masques ICH au format R-Super (etape A, stage 1).",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
-    p.add_argument("--vols_dir", default="/home/pauldcrm/links/scratch/data_laurent/NIFTI/vols",
+    p.add_argument("--vols_dir", default=f"{DATA}/rsna_masks/NIFTI/vols",
                    help="Dossier des CT (un <ID>.nii.gz par cas).")
-    p.add_argument("--masks_dir", default="/home/pauldcrm/links/scratch/data_laurent/NIFTI/masks",
+    p.add_argument("--masks_dir", default=f"{DATA}/rsna_masks/NIFTI/masks",
                    help="Dossier des masques lesion multi-classe (un <ID>.nii.gz par cas).")
-    p.add_argument("--out_dir", default="/home/pauldcrm/links/scratch/R-SuperCerv/dataset_ich",
+    p.add_argument("--out_dir", default=f"{DATA}/dataset_ich",
                    help="Destination du dataset reformate.")
     p.add_argument("--organ_masks_dir",
-                   default="/home/pauldcrm/links/scratch/R-SuperCerv/organ_masks/segmentations_organes",
+                   default=f"{DATA}/organ_masks/segmentations_organes",
                    help="Dossier des masques d'organes TotalSegmentator. Sert UNIQUEMENT a "
                         "detecter les cas 'rapports' a exclure (dossiers segmented_organs_<ID>.nii.gz).")
     p.add_argument("--ich_label", type=int, default=1,

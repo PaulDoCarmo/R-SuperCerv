@@ -3,7 +3,7 @@
 # Idempotent (skip si CSV deja la), log/job, tolerant. stage1 -> best.pth ; stage2 -> latest.pth.
 #   tmux new -d -s mbh "bash run_mbh_eval.sh"
 set -uo pipefail
-D="${RSUPER_DATA:-/mnt/Data/data_paul}"
+D="${RSUPER_DATA:?Set RSUPER_DATA to the data folder}"
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LOGD="$D/logs/mbh"; mkdir -p "$LOGD" "$D/eval/mbh"
 MASTER="$LOGD/mbh_master.log"

@@ -24,6 +24,7 @@ Sortie :
     tgt/<ID>.npz, tgt/<ID>_gt.npz, tgt/list/{dataset,label_names}.yaml
 """
 
+import sys
 import argparse
 import math
 import os
@@ -35,6 +36,8 @@ import numpy as np
 import yaml
 import SimpleITK as sitk
 from tqdm import tqdm
+
+DATA = os.environ.get("RSUPER_DATA") or sys.exit("Set RSUPER_DATA to the data folder")
 
 
 def pad(img, lab):
@@ -111,9 +114,9 @@ def main():
     p = argparse.ArgumentParser(
         description="Convertit le dataset ICH 1mm (nii) en npz, avec fenetre cerveau + z-score.",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter)
-    p.add_argument("--src_path", default="/home/pauldcrm/links/scratch/R-SuperCerv/dataset_ich_1mm",
+    p.add_argument("--src_path", default=f"{DATA}/dataset_ich_1mm",
                    help="Dataset reechantillonne 1mm (sortie de resample_ich_3d.py).")
-    p.add_argument("--tgt_path", default="/home/pauldcrm/links/scratch/R-SuperCerv/dataset_ich_npz",
+    p.add_argument("--tgt_path", default=f"{DATA}/dataset_ich_npz",
                    help="Destination des .npz.")
     p.add_argument("--hu_min", type=float, default=0.0, help="Borne basse de la fenetre HU.")
     p.add_argument("--hu_max", type=float, default=100.0, help="Borne haute de la fenetre HU.")

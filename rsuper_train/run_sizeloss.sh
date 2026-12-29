@@ -5,7 +5,7 @@
 # Garde les masques (dataset ich_ufo = balance masques+rapports). Sequentiel, 1 GPU, tmux.
 #   tmux new -d -s sizeloss "bash run_sizeloss.sh"
 set -uo pipefail
-D="${RSUPER_DATA:-/mnt/Data/data_paul}"
+D="${RSUPER_DATA:?Set RSUPER_DATA to the data folder}"
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LOGD="$D/logs/sizeloss"; mkdir -p "$LOGD"
 MASTER="$LOGD/master.log"

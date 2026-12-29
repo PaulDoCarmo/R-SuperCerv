@@ -5,11 +5,12 @@ Lit $D/eval/ich3_generalization.csv (produit par eval_ich3_gen.py) et ecrit le P
 Reutilisable : re-lancer apres avoir ajoute des modeles a la sweep (X5, X10, ...).
   python plot_ich3_generalization.py
 """
+import sys
 import os, re, numpy as np, pandas as pd
 import matplotlib; matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-D = os.environ.get("RSUPER_DATA", "/mnt/Data/data_paul")
+D = os.environ.get("RSUPER_DATA") or sys.exit("Set RSUPER_DATA to the data folder")
 CSV = f"{D}/eval/ich3_generalization.csv"
 OUT = f"{D}/previews/generalization_ich_ivh_phe.png"
 CLS = ["ICH", "IVH", "PHE"]

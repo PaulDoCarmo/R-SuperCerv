@@ -1,7 +1,11 @@
+import sys
 import os
 import re
 
 import pandas as pd
+
+DATA = os.environ.get("RSUPER_DATA") or sys.exit("Set RSUPER_DATA to the data folder")
+METRICS_ROOT = f"{DATA}/report_extraction/metrics"
 
 
 BOOL_TRUE = {"true", "1", "yes", "y", "t"}

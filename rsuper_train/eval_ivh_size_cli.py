@@ -7,7 +7,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from eval_ich3_gen import build_args, load_model, CLASSES, D
 from probs_cache import get_probs, channel
 NPZ3=f"{D}/dataset_ich3_full_npz"; RNPZ=f"{D}/dataset_ich_reports_npz"; MM=f"{D}/dataset_ich_reports_1mm"
-SEG=f"{D}/CT-Reports/FINAL_275_2026_08_06/matched_segmentations"; IVHgt=CLASSES.index("ivh_lesion")
+SEG=os.environ.get("CHUM_MASKS", f"{D}/CT-Reports/matched_segmentations"); IVHgt=CLASSES.index("ivh_lesion")
+if not os.path.isdir(SEG): sys.exit(f"CHUM masks not found: {SEG} (set CHUM_MASKS)")
 margs=build_args("config/ich/medformer_3d.yaml", CLASSES)
 def netfn(ck):
     box={}

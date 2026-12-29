@@ -63,7 +63,7 @@ Décisions figées par les études (sur 29 IVH+ / 36 IVH− CHUM, modèle X25) �
   compresse tout vers 1 (le LSE→max, un négatif a toujours un voxel tiède).
 · τ⁺=0.42 (p20 des positifs), τ⁻=0.30 (p92 des négatifs) — bande valide (τ⁺>τ⁻).
   Un seul τ⁺ : unilatéral (0.475) ≈ médian/bilatéral (0.529) à γ=10, pas de seuil conditionnel.
-· LIMITE documentée : un FN froid ET rapport-négatif est IRRÉCUPÉRABLE (1 cas, DA9555F8,
+· LIMITE documentée : un FN froid ET rapport-négatif est IRRÉCUPÉRABLE (1 cas,
   IVH 0.11 mL non mentionnée par le radiologue). Ni s_i ni le rapport ne le signalent.
   Le "seed d'intensité" reste en réserve mais non activé (1 cas sub-0.11 mL ne le justifie pas).
 · RÉSERVE : n petit (calibration 29+/36−, gain mesurable sur ~5 FN). Preuve de faisabilité

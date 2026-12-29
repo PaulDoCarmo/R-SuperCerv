@@ -2,35 +2,37 @@
 # train_ich.sh -- Stage 1 R-SuperCerv : entrainement reel (segmentation ICH, masques seuls).
 # Job Slurm GPU (Trillium / Alliance). NE PAS lancer sur le login.
 #
-#   sbatch train_ich.sh
+#   sbatch scripts/slurm/train_ich.sh
 #   # reprise apres coupure : ajouter au bas de la commande python :
-#   #   --resume --load /home/pauldcrm/links/scratch/R-SuperCerv/exp/ich/ich_stage1/fold_0_latest.pth
+#   #   --resume --load $RSUPER_DATA/exp/ich/ich_stage1/fold_0_latest.pth
 #
 #SBATCH --job-name=ich_stage1
-#SBATCH --account=def-josedolz
+#SBATCH --account=def-yourgroup
 #SBATCH --time=12:00:00
 #SBATCH --nodes=1
 #SBATCH --gpus-per-node=1
 #SBATCH --cpus-per-task=8
-#SBATCH --output=/home/pauldcrm/links/scratch/R-SuperCerv/logs/%x-%j.out
-#SBATCH --error=/home/pauldcrm/links/scratch/R-SuperCerv/logs/%x-%j.err
+#SBATCH --output=logs/%x-%j.out
+#SBATCH --error=logs/%x-%j.err
 
+: "${RSUPER_DATA:?Set RSUPER_DATA to the data folder}"
+REPO="${SLURM_SUBMIT_DIR:-$PWD}"   # submit from the repository root
 module purge
 module load StdEnv/2023 python/3.10
 
-source /home/pauldcrm/links/projects/rrg-josedolz/pauldcrm/R-SuperCerv/rsuper_train/rsuper_env/bin/activate
+source "$HOME/envs/rsuper/bin/activate"
 
 export MPLCONFIGDIR="${SLURM_TMPDIR:-/tmp}/mpl"
 mkdir -p "$MPLCONFIGDIR"
 
-RTRAIN=/home/pauldcrm/links/projects/rrg-josedolz/pauldcrm/R-SuperCerv/rsuper_train
+RTRAIN="$REPO/rsuper_train"
 cd "$RTRAIN"
 
 # IMPORTANT : on entraine sur la VUE TRAINVAL (305 cas) -> le test (54) reste held-out.
-DATA=/home/pauldcrm/links/scratch/R-SuperCerv/dataset_ich_npz_trainval
-EXP=/home/pauldcrm/links/scratch/R-SuperCerv/exp
-LOG=/home/pauldcrm/links/scratch/R-SuperCerv/log
-AUG=/home/pauldcrm/links/scratch/R-SuperCerv/ich_augmented   # requis par le dataset (non ecrit sans --save_augmented)
+DATA="$RSUPER_DATA/dataset_ich_npz_trainval"
+EXP="$RSUPER_DATA/exp"
+LOG="$RSUPER_DATA/log"
+AUG="$RSUPER_DATA/ich_augmented"   # requis par le dataset (non ecrit sans --save_augmented)
 mkdir -p "$EXP" "$LOG" "$AUG"
 
 # Reprise automatique si un checkpoint existe (sinon, run frais)

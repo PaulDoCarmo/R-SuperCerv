@@ -10,12 +10,15 @@ Comparaison EQUITABLE : les deux dans le MEME espace (grille 1 mm), meme GT, mem
 Sortie : un CSV par cas + un resume (Dice median) pour :
   MedFormer | nnU-Net ensemble 5-fold | nnU-Net fold 0 (1-contre-1).
 """
+import sys
 import argparse
 import csv
 import os
 
 import numpy as np
 import SimpleITK as sitk
+
+DATA = os.environ.get("RSUPER_DATA") or sys.exit("Set RSUPER_DATA to the data folder")
 
 
 def resample_label_to_ref(lab, ref):
@@ -44,12 +47,12 @@ def read_medformer(csv_path):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--ids", default="/home/pauldcrm/links/scratch/R-SuperCerv/splits/test_ids.csv")
-    p.add_argument("--dir_1mm", default="/home/pauldcrm/links/scratch/R-SuperCerv/dataset_ich_1mm",
+    p.add_argument("--ids", default=f"{DATA}/splits/test_ids.csv")
+    p.add_argument("--dir_1mm", default=f"{DATA}/dataset_ich_1mm",
                    help="Grille 1 mm de reference (<ID>.nii.gz) + GT (<ID>/ich_lesion.nii.gz).")
-    p.add_argument("--nnunet_pred", default="/home/pauldcrm/links/scratch/R-SuperCerv/nnUNet_predictions")
-    p.add_argument("--medformer_csv", default="/home/pauldcrm/links/scratch/R-SuperCerv/eval/test_metrics.csv")
-    p.add_argument("--out", default="/home/pauldcrm/links/scratch/R-SuperCerv/eval/methods_comparison.csv")
+    p.add_argument("--nnunet_pred", default=f"{DATA}/nnUNet_predictions")
+    p.add_argument("--medformer_csv", default=f"{DATA}/eval/test_metrics.csv")
+    p.add_argument("--out", default=f"{DATA}/eval/methods_comparison.csv")
     p.add_argument("--ich_label", type=int, default=1)
     args = p.parse_args()
 

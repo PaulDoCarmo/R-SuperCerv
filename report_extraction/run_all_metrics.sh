@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
+D="${RSUPER_DATA:?Set RSUPER_DATA to the data folder}"
 
 FORMATTED_RESULTS="${1:-}"
-GROUND_TRUTH_JSON="${2:-/home/pauldcrm/links/scratch/R-SuperCerv/report_extraction/ground_truth_from_json.csv}"
+GROUND_TRUTH_JSON="${2:-$D/report_extraction/ground_truth_from_json.csv}"
 
 shift_count=0
 if [[ -n "$FORMATTED_RESULTS" ]]; then shift_count=$((shift_count + 1)); fi

@@ -2,7 +2,7 @@
 # create_nnunet_env.sh -- Construit l'env nnU-Net (Compute Canada / Alliance).
 # nnunetv2 2.5.1 (le papier utilise v2.0 ; v2.x compatible).
 set -euo pipefail
-ENV="${1:-/home/pauldcrm/links/projects/rrg-josedolz/pauldcrm/R-SuperCerv/nnunet/nnunet_env}"
+ENV="${1:-$HOME/envs/nnunet}"
 module purge
 module load StdEnv/2023 python/3.10
 [ -d "$ENV" ] || virtualenv --no-download "$ENV"

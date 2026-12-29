@@ -14,12 +14,15 @@ Sorties (format proche du Merlin_per_tumor_metadata de R-Super) :
   <out>/ich_per_tumor_metadata.csv  (1 ligne par lesion)
   <out>/ich_per_CT_metadata.csv     (1 ligne par cas, pour l'eval detection)
 """
+import sys
 import argparse
 import os
 import re
 
 import numpy as np
 import pandas as pd
+
+DATA = os.environ.get("RSUPER_DATA") or sys.exit("Set RSUPER_DATA to the data folder")
 
 
 # ------------------------------------------------------------------ #
@@ -123,8 +126,8 @@ def explode(field, n):
 
 def main():
     ap = argparse.ArgumentParser(formatter_class=argparse.ArgumentDefaultsHelpFormatter)
-    ap.add_argument("--input", default="/home/pauldcrm/links/scratch/R-SuperCerv/report_extraction/format/prompt5/results_Qwen2.5-72B-Instruct-AWQ_prompt5_formated.csv")
-    ap.add_argument("--out_dir", default="/home/pauldcrm/links/scratch/R-SuperCerv/report_extraction/metadata")
+    ap.add_argument("--input", default=f"{DATA}/report_extraction/format/prompt5/results_Qwen2.5-72B-Instruct-AWQ_prompt5_formated.csv")
+    ap.add_argument("--out_dir", default=f"{DATA}/report_extraction/metadata")
     ap.add_argument("--types", nargs="+", default=["ICH"], help="Types de lesion a exporter.")
     ap.add_argument("--third_axis", default="equal_B", choices=["equal_B", "mean", "min", "equal_A"],
                     help="Estimation du 3e diametre quand seuls 2 sont donnes. equal_A (C=A) = "

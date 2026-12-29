@@ -3,21 +3,22 @@
 # A lancer QUAND les 5 runs sont finis (best-models presents).
 # Job Slurm GPU (~15 min : 5 x eval de 54 cas).
 #
-#   sbatch eval_grid.sh
+#   sbatch scripts/slurm/eval_grid.sh
 #
 #SBATCH --job-name=ich_grid_cmp
-#SBATCH --account=def-josedolz
+#SBATCH --account=def-yourgroup
 #SBATCH --time=01:00:00
 #SBATCH --nodes=1
 #SBATCH --gpus-per-node=1
 #SBATCH --cpus-per-task=8
-#SBATCH --output=/home/pauldcrm/links/scratch/R-SuperCerv/logs/%x-%j.out
-#SBATCH --error=/home/pauldcrm/links/scratch/R-SuperCerv/logs/%x-%j.err
+#SBATCH --output=logs/%x-%j.out
+#SBATCH --error=logs/%x-%j.err
 
+REPO="${SLURM_SUBMIT_DIR:-$PWD}"   # submit from the repository root
 module purge
 module load StdEnv/2023 python/3.10
-source /home/pauldcrm/links/projects/rrg-josedolz/pauldcrm/R-SuperCerv/rsuper_train/rsuper_env/bin/activate
+source "$HOME/envs/rsuper/bin/activate"
 export MPLCONFIGDIR="${SLURM_TMPDIR:-/tmp}/mpl"; mkdir -p "$MPLCONFIGDIR"
 
-cd /home/pauldcrm/links/projects/rrg-josedolz/pauldcrm/R-SuperCerv/rsuper_train
+cd "$REPO/rsuper_train"
 python compare_grid.py --gpu 0

@@ -6,9 +6,9 @@
 # A lancer detache :  tmux new -d -s sweep "bash run_sweep.sh"
 set -uo pipefail
 
-D="${RSUPER_DATA:-/mnt/Data/data_paul}"
+D="${RSUPER_DATA:?Set RSUPER_DATA to the data folder}"
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-SP="/tmp/claude-1005/-home-pdocarmosilva/0c39b71d-6898-448c-bb18-f9db6ffc6fd0/scratchpad"
+SP="${TMPDIR:-/tmp}"
 LOGD="$D/logs/sweep"; mkdir -p "$LOGD" "$D/subsets"
 MASTER="$LOGD/sweep_master.log"
 SIZES=(25 50 100)                       # X nouveaux (305 = existant, traite a part)

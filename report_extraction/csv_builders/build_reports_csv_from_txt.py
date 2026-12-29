@@ -2,7 +2,7 @@
 """Build reports.csv (ID, Report) from a folder of .txt radiology reports.
 
 Variante de build_reports_csv.py (qui ne lit que du JSON avec champ 'dictation') pour les
-rapports fournis en .txt (1 fichier par cas, nom = <ID>.txt, ex. 013F49AD_0.txt).
+rapports fournis en .txt (1 fichier par cas, nom = <patient>_<0|1>.txt).
 
 Particularites du corpus local : encodage UTF-8 **avec BOM** + fins de ligne CRLF -> on lit en
 'utf-8-sig' (retire le BOM) et on normalise les CRLF, sinon le BOM corrompt le 1er champ.

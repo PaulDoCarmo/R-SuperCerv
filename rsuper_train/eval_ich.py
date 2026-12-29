@@ -15,6 +15,7 @@ Les 54 cas du test n'ont JAMAIS ete vus a l'entrainement (voir splits/test_ids.c
 
 Lancer depuis rsuper_train/ (imports relatifs model/ inference/ metric/).
 """
+import sys
 import argparse
 import csv
 import os
@@ -24,18 +25,20 @@ import numpy as np
 import torch
 import yaml
 
+DATA = os.environ.get("RSUPER_DATA") or sys.exit("Set RSUPER_DATA to the data folder")
+
 
 def parse_args():
     p = argparse.ArgumentParser(description="Eval ICH (Dice/NSD/HD95) sur le test held-out.",
                                 formatter_class=argparse.ArgumentDefaultsHelpFormatter)
     p.add_argument("--load", required=True, help="Checkpoint .pth (ex: exp/ich/ich_stage1/fold_0_latest.pth)")
-    p.add_argument("--npz_dir", default="/home/pauldcrm/links/scratch/R-SuperCerv/dataset_ich_npz",
+    p.add_argument("--npz_dir", default=f"{DATA}/dataset_ich_npz",
                    help="Dossier npz (contient img + _gt de tous les cas, dont le test).")
-    p.add_argument("--ids", default="/home/pauldcrm/links/scratch/R-SuperCerv/splits/test_ids.csv",
+    p.add_argument("--ids", default=f"{DATA}/splits/test_ids.csv",
                    help="CSV avec colonne 'BDMAP ID' (cas de test).")
     p.add_argument("--config", default="config/ich/medformer_3d.yaml")
-    p.add_argument("--class_list", default="/home/pauldcrm/links/scratch/R-SuperCerv/dataset_ich_npz/list/label_names.yaml")
-    p.add_argument("--save_csv", default="/home/pauldcrm/links/scratch/R-SuperCerv/eval/test_metrics.csv")
+    p.add_argument("--class_list", default=f"{DATA}/dataset_ich_npz/list/label_names.yaml")
+    p.add_argument("--save_csv", default=f"{DATA}/eval/test_metrics.csv")
     p.add_argument("--gpu", default="0")
     p.add_argument("--threshold", type=float, default=0.5, help="Seuil sur la proba sigmoid.")
     p.add_argument("--nsd_tol", type=float, default=1.0, help="Tolerance (mm) pour le NSD (surface dice).")

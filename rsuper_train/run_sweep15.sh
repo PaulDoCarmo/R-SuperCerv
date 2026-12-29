@@ -3,7 +3,7 @@
 # N'ecrase PAS les modeles ICH-only (noms ich3_*, dossiers dedies). Sequentiel, 1 GPU, tmux.
 #   tmux new -d -s sweep15 "bash run_sweep15.sh"
 set -uo pipefail
-D="${RSUPER_DATA:-/mnt/Data/data_paul}"
+D="${RSUPER_DATA:?Set RSUPER_DATA to the data folder}"
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LOGD="$D/logs/sweep15"; mkdir -p "$LOGD"
 MASTER="$LOGD/master.log"

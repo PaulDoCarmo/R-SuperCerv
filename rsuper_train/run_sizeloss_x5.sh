@@ -13,7 +13,7 @@
 # Base = stage-1 X5 (fold_0_latest.pth, pas de best.pth bruite). Sequentiel, 1 GPU, tmux.
 #   tmux new -d -s slx5 "bash run_sizeloss_x5.sh"
 set -uo pipefail
-D="${RSUPER_DATA:-/mnt/Data/data_paul}"
+D="${RSUPER_DATA:?Set RSUPER_DATA to the data folder}"
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LOGD="$D/logs/sizeloss_x5"; mkdir -p "$LOGD"
 MASTER="$LOGD/master.log"

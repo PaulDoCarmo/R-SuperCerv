@@ -11,6 +11,7 @@ On reutilise le MEME split que MedFormer :
 
 Sortie : <nnUNet_raw>/Dataset<ID>_<name>/{imagesTr,labelsTr,imagesTs}/ + dataset.json
 """
+import sys
 import argparse
 import csv
 import json
@@ -19,14 +20,16 @@ import os
 import numpy as np
 import nibabel as nib
 
+DATA = os.environ.get("RSUPER_DATA") or sys.exit("Set RSUPER_DATA to the data folder")
+
 
 def parse_args():
     p = argparse.ArgumentParser(formatter_class=argparse.ArgumentDefaultsHelpFormatter)
-    p.add_argument("--vols_dir", default="/home/pauldcrm/links/scratch/data_laurent/NIFTI/vols")
-    p.add_argument("--masks_dir", default="/home/pauldcrm/links/scratch/data_laurent/NIFTI/masks")
-    p.add_argument("--trainval_ids", default="/home/pauldcrm/links/scratch/R-SuperCerv/splits/trainval_ids.csv")
-    p.add_argument("--test_ids", default="/home/pauldcrm/links/scratch/R-SuperCerv/splits/test_ids.csv")
-    p.add_argument("--nnunet_raw", default="/home/pauldcrm/links/scratch/R-SuperCerv/nnUNet_raw")
+    p.add_argument("--vols_dir", default=f"{DATA}/rsna_masks/NIFTI/vols")
+    p.add_argument("--masks_dir", default=f"{DATA}/rsna_masks/NIFTI/masks")
+    p.add_argument("--trainval_ids", default=f"{DATA}/splits/trainval_ids.csv")
+    p.add_argument("--test_ids", default=f"{DATA}/splits/test_ids.csv")
+    p.add_argument("--nnunet_raw", default=f"{DATA}/nnUNet_raw")
     p.add_argument("--dataset_id", type=int, default=1)
     p.add_argument("--dataset_name", default="ICH")
     return p.parse_args()

@@ -9,7 +9,7 @@
 # ⚠ FEASIBILITY : n petit (29 IVH+/36 IVH−). Preuve de mécanisme, pas résultat final.
 #   tmux new -d -s ivhpres "bash run_ivh_presence.sh"
 set -uo pipefail
-D="${RSUPER_DATA:-/mnt/Data/data_paul}"
+D="${RSUPER_DATA:?Set RSUPER_DATA to the data folder}"
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LOGD="$D/logs/ivh_presence"; mkdir -p "$LOGD"; MASTER="$LOGD/master.log"
 source "$HOME/envs/rsuper/bin/activate"; export CUDA_VISIBLE_DEVICES=0 MPLCONFIGDIR=/tmp/mpl

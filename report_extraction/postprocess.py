@@ -1,8 +1,11 @@
+import sys
 import argparse
 import os
 import re
 
 import pandas as pd
+
+DATA = os.environ.get("RSUPER_DATA") or sys.exit("Set RSUPER_DATA to the data folder")
 
 
 def detect_prompt_id(path: str) -> str:
@@ -49,7 +52,7 @@ def main() -> int:
     parser.add_argument("--input", required=True, help="Input CSV file")
     parser.add_argument(
         "--output_root",
-        default="/home/pauldcrm/links/scratch/R-SuperCerv/report_extraction/post_processed",
+        default=f"{DATA}/report_extraction/post_processed",
         help="Root output directory",
     )
     args = parser.parse_args()

@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-#SBATCH --account=rrg-josedolz
+#SBATCH --account=def-yourgroup
 #SBATCH --nodes=1
 #SBATCH --gpus-per-node=1
 #SBATCH --cpus-per-task=8
 #SBATCH --time=00:15:00
 #SBATCH --job-name=rsupercerv_llm
-#SBATCH --output=/home/pauldcrm/links/scratch/R-SuperCerv/logs/llm_%j.out
-#SBATCH --error=/home/pauldcrm/links/scratch/R-SuperCerv/logs/llm_%j.err
+#SBATCH --output=logs/llm_%j.out
+#SBATCH --error=logs/llm_%j.err
 
 # Usage:
-#   sbatch LaunchMonoGPU.sh [DATA_PATH] [SAVE_PATH] [LLM_NAME] [BASE_GPU] [TOP_GPU_USAGE] [HF_CACHE] [HF_MODELS_DIR] [PROMPT_ID]
+#   sbatch scripts/slurm/LaunchMonoGPU.sh [DATA_PATH] [SAVE_PATH] [LLM_NAME] [BASE_GPU] [TOP_GPU_USAGE] [HF_CACHE] [HF_MODELS_DIR] [PROMPT_ID]
 #
 # LLM_NAME:
 #   llama3-8b-gptq
@@ -22,27 +22,28 @@
 #   qwen2-5-72b-awq
 #
 # Example:
-#   sbatch LaunchMonoGPU.sh /path/to/reports.csv /path/to/output.csv llama3-70b-awq 0 0.9 /path/to/HFCache /path/to/HFModels 1
+#   sbatch scripts/slurm/LaunchMonoGPU.sh /path/to/reports.csv /path/to/output.csv llama3-70b-awq 0 0.9 /path/to/HFCache /path/to/HFModels 1
 
+: "${RSUPER_DATA:?Set RSUPER_DATA to the data folder}"
 set -euxo pipefail
 
 trap "echo 'Slurm requested stop. Shutting down background jobs...'; jobs -p | xargs -r kill; exit" SIGINT SIGTERM EXIT
 
-LOG_DIR="/home/pauldcrm/links/scratch/R-SuperCerv/logs"
-HF_CACHE_DEFAULT="/home/pauldcrm/links/scratch/R-SuperCerv/report_extraction/HFCache"
-HF_MODELS_DIR_DEFAULT="/home/pauldcrm/links/scratch/R-SuperCerv/report_extraction/HFModels"
+LOG_DIR="$RSUPER_DATA/logs"
+HF_CACHE_DEFAULT="$RSUPER_DATA/report_extraction/HFCache"
+HF_MODELS_DIR_DEFAULT="$RSUPER_DATA/report_extraction/HFModels"
 mkdir -p "$LOG_DIR"
 mkdir -p "$HF_CACHE_DEFAULT"
 mkdir -p "$HF_MODELS_DIR_DEFAULT"
 
 module load StdEnv/2023 gcc/12.3 python/3.10 cuda/12.9 rust
-source /home/pauldcrm/links/projects/rrg-josedolz/pauldcrm/R-SuperCerv/report_extraction/report_env/bin/activate
+source "$HOME/envs/report/bin/activate"
 
-SCRIPT_DIR="${SLURM_SUBMIT_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
+SCRIPT_DIR="${SLURM_SUBMIT_DIR:-$PWD}/report_extraction"   # submit from the repository root
 cd "$SCRIPT_DIR"
 
-DATA_PATH="${1:-/home/pauldcrm/links/scratch/R-SuperCerv/report_extraction/reports.csv}"
-SAVE_PATH="${2:-/home/pauldcrm/links/scratch/R-SuperCerv/report_extraction/raw/results.csv}"
+DATA_PATH="${1:-$RSUPER_DATA/report_extraction/reports.csv}"
+SAVE_PATH="${2:-$RSUPER_DATA/report_extraction/raw/results.csv}"
 LLM_NAME="${3:-llama3-70b-awq}"
 BASE_GPU="${4:-0}"
 TOP_GPU_USAGE="${5:-0.9}"

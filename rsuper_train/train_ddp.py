@@ -59,7 +59,7 @@ from utils import (
 warnings.filterwarnings("ignore", category=UserWarning)
 
 counter_mg = 0
-DEBUG_OUTPUT_ROOT = os.environ.get("RSUPER_DEBUG_ROOT", "/home/pauldcrm/links/scratch")
+DEBUG_OUTPUT_ROOT = os.environ.get("RSUPER_DEBUG_ROOT", os.path.join(os.environ.get("RSUPER_DATA", "."), "debug"))
 MODEL_GENESIS_DEBUG_DIR = os.path.join(DEBUG_OUTPUT_ROOT, "debug_model_genesis")
 
 
@@ -513,7 +513,7 @@ def get_parser():
     parser.add_argument('--ivh_tau_neg', type=float, default=0.30, help='Seuil hinge negatif tau- (p92 des negatifs, gamma=10).')
     parser.add_argument('--ivh_lambda_neg', type=float, default=0.9, help='Affaiblissement du cote negatif (encode ~14% FN rapport).')
     parser.add_argument('--ivh_ramp_epochs', type=int, default=10, help='Nb epochs de rampe lineaire de lambda depuis 0.')
-    # --- SIZE-LOSS IVH ORACLE (Kervadec Eq.2 ancre R_pool ; cf training/size_loss.py). Active si --loss contient "ivh_size" ---
+    # --- SIZE-LOSS IVH ORACLE (Kervadec Eq.2 ancre R_pool ; cf training/size_loss.py). Active si --loss contient "ivhvol" ---
     parser.add_argument('--ivh_size_oracle', type=str, default=None, help='CSV BDMAP_ID,ivh_ml : volume IVH oracle par cas _0 (cible du size-loss).')
     parser.add_argument('--ivh_size_lambda', type=float, default=0.5, help='Poids lambda du size-loss IVH (rampe sur --ivh_ramp_epochs).')
     parser.add_argument('--ivh_size_tol', type=float, default=0.1, help='Tolerance relative de la bande [±tol]*V (0.1 = ±10%).')
@@ -581,6 +581,12 @@ def get_parser():
     if reports is not None:
         args.reports = reports
         print(f'Overwriting reports to {reports}')
+
+    # the configs hold no default data path: fail early with a clear message
+    needed = ['data_root'] + (['UFO_root', 'reports'] if 'ufo' in args.dataset else [])
+    missing = [f'--{k}' for k in needed if getattr(args, k, None) is None]
+    if missing:
+        parser.error(f"missing data path(s): {', '.join(missing)}")
 
     if args.iter_per_epoch_override is not None:
         args.iter_per_epoch = args.iter_per_epoch_override

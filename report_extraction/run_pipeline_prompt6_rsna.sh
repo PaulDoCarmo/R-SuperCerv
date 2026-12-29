@@ -5,7 +5,7 @@
 # Entrée = reports_rsna.csv (déjà construit depuis les JSON via csv_builders/build_reports_csv.py).
 # ⚠ Étape LLM = vLLM Qwen-72B (~44 GB) : vérifie que le GPU est libre.  tmux new -d -s p6rsna "bash run_pipeline_prompt6_rsna.sh"
 set -uo pipefail
-D="${RSUPER_DATA:-/mnt/Data/data_paul}"
+D="${RSUPER_DATA:?Set RSUPER_DATA to the data folder}"
 RE="$D/report_extraction"; HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 RSNA="$RE/rsna"; META="$RE/metadata_prompt6_rsna"; mkdir -p "$RSNA" "$META"
 LOG="$D/logs/pipeline_prompt6_rsna.log"; mkdir -p "$D/logs"

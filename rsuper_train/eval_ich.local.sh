@@ -8,7 +8,7 @@
 #
 #   bash eval_ich.local.sh [CKPT] [SAVE_CSV]
 set -uo pipefail
-D="${RSUPER_DATA:-/mnt/Data/data_paul}"
+D="${RSUPER_DATA:?Set RSUPER_DATA to the data folder}"
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CKPT="${1:-$D/exp/ich/ich_stage1_13cls/fold_0_best.pth}"
 SAVE_CSV="${2:-$D/eval/ich_stage1_13cls_test.csv}"

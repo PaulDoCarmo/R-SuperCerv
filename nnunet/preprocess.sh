@@ -3,18 +3,19 @@
 #                  + CTNormalization + preprocessing des 305 cas. Definit aussi les 5 folds.
 # Job Slurm CPU (~1-2 h). A lancer AVANT les entrainements.
 #
-#   sbatch preprocess.sh
+#   sbatch nnunet/preprocess.sh
 #
 #SBATCH --job-name=nnunet_prep
-#SBATCH --account=def-josedolz
+#SBATCH --account=def-yourgroup
 #SBATCH --time=03:00:00
 #SBATCH --nodes=1
 #SBATCH --cpus-per-task=16
-#SBATCH --output=/home/pauldcrm/links/scratch/R-SuperCerv/logs/%x-%j.out
-#SBATCH --error=/home/pauldcrm/links/scratch/R-SuperCerv/logs/%x-%j.err
+#SBATCH --output=logs/%x-%j.out
+#SBATCH --error=logs/%x-%j.err
 
+REPO="${SLURM_SUBMIT_DIR:-$PWD}"   # submit from the repository root
 module purge
-source /home/pauldcrm/links/projects/rrg-josedolz/pauldcrm/R-SuperCerv/nnunet/nnunet_paths.sh
+source "$REPO/nnunet/nnunet_paths.sh"
 
 # Auto-configuration + preprocessing (3d_fullres). --verify verifie geometrie image/label.
 nnUNetv2_plan_and_preprocess -d "$DATASET_ID" -c 3d_fullres --verify_dataset_integrity -np 12

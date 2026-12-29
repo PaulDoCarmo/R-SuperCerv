@@ -1,11 +1,7 @@
-# requirements-rsuper.txt
-# Versions EXACTES de l'environnement Alliance/Compute Canada qui fonctionne (Python 3.10.13).
-# Sur la NOUVELLE machine (GPU interne, avec internet) : env Python 3.10, puis
-#     pip install -r requirements-rsuper.txt
-# ATTENTION torch : la version ci-dessous a ete compilee pour CUDA 12.2 sur Alliance.
-# Sur la nouvelle machine, installe le torch qui matche TON CUDA, p.ex. :
-#     pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cu121
-# (verifie `nvidia-smi` pour la version CUDA du driver).
+# Python 3.10, exact versions used for the experiments.
+# torch: install the build that matches your CUDA version first, for example
+#     pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cu118
+# create_env.local.sh does it for you (cu118).
 
 # --- coeur scientifique ---
 numpy==1.26.4

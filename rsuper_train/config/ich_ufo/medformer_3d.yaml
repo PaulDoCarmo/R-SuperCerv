@@ -7,7 +7,7 @@
 #   - UFO_root   = dataset-RAPPORTS        : CT + 12 structures per-voxel, SANS lesion
 #   - reports    = metadonnees per-tumeur  (report_to_rsuper_metadata.py -> ich_per_tumor_metadata.csv)
 #
-# PREREQUIS (a produire quand les donnees CT-rapports arrivent) :
+# PREREQUIS :
 #   1) TotalSegmentator -ta brain_structures sur les 359 cas-masques ET sur les cas-rapports.
 #   2) data_root = re-construire l'Atlas ICH avec les 13 classes (label_names_ich_full.yaml) :
 #        build_ich_dataset.py (+ structures) -> resample_ich_3d.py -> nii_to_npz_ich.py
@@ -25,10 +25,10 @@
 #   (tumor_classes n'est pas passe -> defaut ['brain'] dans ICHReportsDataset)
 # =====================================================================================
 
-#DATA  -- STAGE 2 : >>> CHEMINS A RENSEIGNER QUAND LES DONNEES ARRIVENT <<<
-data_root: /mnt/Data/data_paul/dataset_ich_full_npz_trainval/   # Atlas 13cls TRAINVAL (test exclu) ; override --data_root pour S_X
-UFO_root:  /mnt/Data/data_paul/dataset_ich_reports_npz/         # rapports, 12 structures (tous ; --ucsf_ids restreint au split _0/all)
-reports:   /mnt/Data/data_paul/report_extraction/metadata/ich_per_tumor_metadata.csv
+#DATA  -- STAGE 2 : chemins passes en ligne de commande
+data_root: null     # required: pass --data_root
+UFO_root: null      # required: pass --UFO_root
+reports: null       # required: pass --reports
 classes: 13         # 12 structures + ich_lesion (doit == label_names_ich_full.yaml, trie)
 modality: CT
 

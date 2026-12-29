@@ -3,7 +3,7 @@
 # Présence=flag rapport, bornes=ncomp->niveau->percentiles (calibrés masques _0). heavy 60ep/lr1e-4/crop144/λ=0.5.
 # Chaque run suivi de son éval (Dice+ratio, cache). ~6.7h/run.  tmux new -d -s ivhrep "bash run_ivh_reportonly_night.sh"
 set -uo pipefail
-D="${RSUPER_DATA:-/mnt/Data/data_paul}"
+D="${RSUPER_DATA:?Set RSUPER_DATA to the data folder}"
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LOGD="$D/logs/ivh_size"; mkdir -p "$LOGD"; MASTER="$LOGD/reportonly.log"
 source "$HOME/envs/rsuper/bin/activate"; export CUDA_VISIBLE_DEVICES=0 MPLCONFIGDIR=/tmp/mpl

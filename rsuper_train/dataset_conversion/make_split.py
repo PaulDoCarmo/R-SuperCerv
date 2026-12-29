@@ -16,6 +16,7 @@ Sorties :
 
 Aucune copie lourde (symlinks). Aucun cas n'est duplique entre les splits.
 """
+import sys
 import argparse
 import csv
 import os
@@ -24,16 +25,18 @@ import random
 import numpy as np
 import yaml
 
+DATA = os.environ.get("RSUPER_DATA") or sys.exit("Set RSUPER_DATA to the data folder")
+
 
 def parse_args():
     p = argparse.ArgumentParser(description="Split train/val/test ICH (stratifie par volume).",
                                 formatter_class=argparse.ArgumentDefaultsHelpFormatter)
-    p.add_argument("--npz_dir", default="/home/pauldcrm/links/scratch/R-SuperCerv/dataset_ich_npz")
-    p.add_argument("--manifest", default="/home/pauldcrm/links/scratch/R-SuperCerv/dataset_ich/manifest_ich.csv",
+    p.add_argument("--npz_dir", default=f"{DATA}/dataset_ich_npz")
+    p.add_argument("--manifest", default=f"{DATA}/dataset_ich/manifest_ich.csv",
                    help="manifest_ich.csv (pour les volumes -> stratification).")
-    p.add_argument("--trainval_dir", default="/home/pauldcrm/links/scratch/R-SuperCerv/dataset_ich_npz_trainval",
+    p.add_argument("--trainval_dir", default=f"{DATA}/dataset_ich_npz_trainval",
                    help="Vue symlink des cas trainval (= --data_root de l'entrainement).")
-    p.add_argument("--splits_dir", default="/home/pauldcrm/links/scratch/R-SuperCerv/splits")
+    p.add_argument("--splits_dir", default=f"{DATA}/splits")
     p.add_argument("--test_frac", type=float, default=0.15)
     p.add_argument("--seed", type=int, default=0)
     return p.parse_args()

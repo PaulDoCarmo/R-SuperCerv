@@ -3,17 +3,18 @@
 #                  (qui passe FOLD par --export). --requeue + reprise auto (nnU-Net --c).
 # Job Slurm GPU.
 #
-#SBATCH --account=rrg-josedolz
+#SBATCH --account=def-yourgroup
 #SBATCH --time=24:00:00
 #SBATCH --requeue
 #SBATCH --nodes=1
 #SBATCH --gpus-per-node=1
 #SBATCH --cpus-per-task=8
-#SBATCH --output=/home/pauldcrm/links/scratch/R-SuperCerv/logs/%x-%j.out
-#SBATCH --error=/home/pauldcrm/links/scratch/R-SuperCerv/logs/%x-%j.err
+#SBATCH --output=logs/%x-%j.out
+#SBATCH --error=logs/%x-%j.err
 
+REPO="${SLURM_SUBMIT_DIR:-$PWD}"   # submit from the repository root
 module purge
-source /home/pauldcrm/links/projects/rrg-josedolz/pauldcrm/R-SuperCerv/nnunet/nnunet_paths.sh
+source "$REPO/nnunet/nnunet_paths.sh"
 
 : "${FOLD:?manque FOLD}"
 TRAINER="${TRAINER:-nnUNetTrainer}"        # nnUNetTrainer = 1000 epochs (defaut, papier)
