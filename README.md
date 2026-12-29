@@ -1,97 +1,108 @@
-# R-SuperCerv — Segmentation d'hémorragie crânienne (ICH) supervisée par rapports
+<h1 align="center">R-SuperCerv</h1>
+<p align="center"><b>Can radiology reports replace voxel masks to segment brain hemorrhages on CT?</b></p>
+<p align="center">Research internship at ILLS, Montréal · 2026 · Paul Do Carmo Silva</p>
 
-Transposition de **R-Super** (MICCAI 2025, apprentissage de la segmentation tumorale à
-partir de rapports radiologiques via *Volume Loss* + *Ball Loss*) à la **segmentation
-d'hémorragie intracrânienne** sur CT cérébral. Objectif scientifique : **montrer la valeur
-ajoutée (et les limites) des rapports écrits** comme supervision, face à une baseline nnU-Net.
+Drawing 3D masks by hand is slow and expensive, but every hospital scan already comes with a written report. [R-Super](https://github.com/MrGiovanni/R-Super) (MICCAI 2025) uses those reports to train tumor segmentation models. This project adapts the idea to **intracranial hemorrhage** on non-contrast head CT (the internship report calls it R-SuperHem), and asks a simple question: **do reports still help once a model has seen a few masks?**
 
-> **Contexte machine.** Le code a été développé sur **Compute Canada / Alliance** (SLURM,
-> modules, wheelhouse `--no-index`). Il est en cours de portage sur une **machine à GPU
-> interne** qui a accès aux **rapports radiologiques privés**. Voir
-> [`docs/PORTAGE_SLURM_TO_LOCAL.md`](docs/PORTAGE_SLURM_TO_LOCAL.md) et
-> [`STAGE2_RUNBOOK.md`](STAGE2_RUNBOOK.md).
+**Short answer: not at this scale, and the experiments show why.** With only 25 masks, the model already measures the lesion better than the report describes it.
 
----
+<p align="center"><img src="assets/example.png" width="560" alt="Head CT with ICH, IVH and PHE masks"></p>
+<p align="center"><i>The three lesion types to segment, on a scan from the RSNA cohort.</i></p>
 
-## Vue d'ensemble : pipeline en 2 stages
+## How it works
 
-```
-                 CT (.nii.gz)                         Rapports radiologiques (privés)
-                      │                                          │
-      ┌───────────────┴───────────────┐            ┌─────────────┴─────────────┐
-      │ masques ICH per-voxel (Laurent)│            │ LLM extraction (FAIT)     │
-      │                                │            │  -> *_formated.csv        │
-      │  TotalSegmentator              │            │  report_to_rsuper_metadata│
-      │  (brain_structures)            │            │  -> ich_per_tumor_meta.csv│
-      └───────────────┬───────────────┘            └─────────────┬─────────────┘
-                      │                                          │
-       dataset-MASQUES (Atlas, 13 classes)         dataset-RAPPORTS (UFO, 12 structures)
-       CT + 12 structures + ich_lesion             CT + 12 structures (PAS de lésion)
-                      │                                          │
-                      └────────────────┬─────────────────────────┘
-                                       ▼
-                     STAGE 1 : segmentation (masques seuls)   ← baseline supervisée
-                                       ▼
-                     STAGE 2 : + Volume/Ball loss (rapports)  ← l'apport R-Super
-```
+![Pipeline](assets/pipeline.png)
 
-- **Stage 1** — MedFormer entraîné sur les masques ICH seuls (`--report_volume_loss_basic 0`).
-- **Stage 2** — on repart du checkpoint stage 1 (`--pretrained`) et on ajoute la supervision
-  par rapports (`--report_volume_loss_basic 0.1 --loss ball_dice_last`), qui apprend la lésion
-  là où on n'a **que** le rapport (localisation = structure, taille → volume via ABC/2).
-- **Baseline** — nnU-Net v2 multi-classes (`nnunet/`), pour comparer.
+## Key results
 
-**Décision de design clé (stage 2) : « structures = classes ».** Le modèle prédit
-**13 canaux** = 12 structures cérébrales (TotalSegmentator `brain_structures`) + `ich_lesion`.
-Raison : R-Super construit le `chosen_segment_mask` (région où le rapport situe la lésion)
-à partir des canaux *structures du label du modèle* → en faisant des structures des classes,
-l'adaptation du Dataset est minimale. **Conséquence** : le stage 1 doit être ré-entraîné avec
-ces 13 classes pour que le checkpoint `--pretrained` corresponde à la tête du stage 2.
+### 1. A few masks are enough for ICH
 
----
+![Dice vs number of masks](assets/generalization.png)
 
-## Carte du dépôt
+A model trained on 25 RSNA masks reaches a median Dice of 0.84 on RSNA and 0.86 on scans from another hospital (CHUM). Fresh blood is bright on CT and looks the same everywhere. Intraventricular hemorrhage (IVH) is harder and leaves real room for improvement. The gap on edema (PHE) mostly comes from different annotation styles.
 
-| Dossier | Rôle | README |
+### 2. Adding reports does not help
+
+![Effect of report supervision](assets/results.png)
+
+- **Original R-Super losses (ICH, 25 masks):** Dice on RSNA drops from 0.84 to 0.72 with the reports of the initial scans, and to 0.42 with all reports.
+- **ICH, size loss and anchor:** adding report volumes leaves the model unchanged at best, and lowers Dice by up to 0.10.
+- **IVH:** the same loss works with the *true* volume (0.568 to 0.625), but the reports do not give that volume. Bounds derived from the text make the model worse.
+
+### 3. Why
+
+![Why reports fail](assets/why_reports_fail.png)
+
+- **Wrong place.** The brain structure named in the report contains only 9% of the lesion (median): blood deforms the anatomy, so the automatic structure masks fail exactly where they are needed.
+- **Noisy volume.** Volume estimated from the reported diameters has three times the error of the 25-mask model.
+- **Wrong target.** Even the exact volume changes Dice by less than 0.01. What limits the model is the lesion outline.
+
+> **Takeaway:** a weak label only helps when it knows something the model does not.
+
+## Methods
+
+| Component | Idea | Code |
 |---|---|---|
-| `report_extraction/` | Extraction LLM des rapports (vLLM) → métadonnées R-Super | [`README.md`](report_extraction/README.md) |
-| `organ_masks/` | TotalSegmentator `brain_structures` (12 masques/cas) | [`README_brain_structures.md`](organ_masks/README_brain_structures.md) |
-| `rsuper_train/dataset_conversion/` | Assemblage + resample 1mm + npz (masques ET rapports) | [`README.md`](rsuper_train/dataset_conversion/README.md) |
-| `rsuper_train/` | Entraînement MedFormer (stage 1 & 2), configs, éval | [`README.md`](rsuper_train/README.md) |
-| `nnunet/` | Baseline nnU-Net v2 | [`README.md`](nnunet/README.md) |
-| `docs/` | Portage SLURM→local, glossaire chemins | — |
+| Report extraction | A local LLM (Qwen2.5-72B, served with vLLM) turns French reports into type, size, structure and side | [`report_extraction/`](report_extraction/) |
+| Volume from diameters | ABC/2 formula, with the missing third axis set to the longest one | [`report_to_rsuper_metadata.py`](report_extraction/report_to_rsuper_metadata.py) |
+| Intensity pseudo-mask | Keep the bright component, on the reported side, closest to the reported volume | [`make_ich_pseudomasks.py`](rsuper_train/dataset_conversion/make_ich_pseudomasks.py) |
+| Size loss + anchor | Penalize volumes outside a band around the reported one, and supervise only the voxels that are certain | [`size_loss.py`](rsuper_train/training/size_loss.py) |
+| Presence loss (IVH) | Pool the prediction around the ventricles into one score, trained with the yes/no flag of the report | [`ivh_presence_loss.py`](rsuper_train/training/ivh_presence_loss.py) |
 
-Chaque environnement Python est un dossier `*_env/` **spécifique à Alliance** (à NE PAS
-copier sur la nouvelle machine — recréer via `requirements-*.txt`, cf. portage).
+![Size loss and anchor](assets/losses.png)
 
----
+The segmentation network is a 3D MedFormer with 15 output classes: 12 brain structures from TotalSegmentator, plus ICH, IVH and PHE.
 
-## Où en est-on ? (2026-07-07)
+## Data
 
-- ✅ **Stage 1** validé sur Alliance : MedFormer, Dice test médian **0.906**.
-- ✅ **Baseline nnU-Net** : Dice médian **0.924** (bat MedFormer ; confond prétraitement
-  anisotrope natif vs 1mm iso — voir `nnunet/README.md`).
-- ✅ **Extraction LLM des rapports** : pipeline au point (Qwen2.5-72B-AWQ + prompt5 via vLLM),
-  déjà tourné sur Alliance — **à re-faire tourner en local** sur la machine interne (rapports
-  privés → re-télécharger le LLM). Voir `report_extraction/README.md`.
-- ✅ **Code stage 2 (supervision par rapports)** : **complet et validé** là où testable sans
-  les données privées (`report_to_rsuper_metadata.py`, `ICHReportsDataset`, config `ich_ufo`).
-- ⏳ **BLOQUÉ sur données privées** (→ nouvelle machine) : TotalSeg sur tous les cas,
-  rebuild Atlas 13 classes, **re-train stage 1 (13 classes)**, build dataset-rapports,
-  fine-tune stage 2. Runbook détaillé : [`STAGE2_RUNBOOK.md`](STAGE2_RUNBOOK.md).
+| Cohort | Content | Use |
+|---|---|---|
+| RSNA | 359 CT scans with ICH, IVH and PHE masks | 305 train, 54 test |
+| CHUM (private) | 201 CT scans with French reports: 65 initial, 136 follow-up | report supervision; 65 masks for evaluation |
 
----
+The CHUM masks are used for evaluation only, except in the "true volume" experiments, which read the target volume from them. No data or model weights are included in this repository.
 
-## Démarrage rapide (nouvelle machine)
+## Repository structure
+
+```
+report_extraction/   reports -> structured variables -> volumes
+organ_masks/         brain structures with TotalSegmentator
+rsuper_train/
+  dataset_conversion/  resampling, .npz files, splits, pseudo-masks
+  training/            losses, datasets, validation
+  model/               3D MedFormer
+  run_*.sh             one script per experiment
+  eval_*.py            evaluation
+nnunet/              nnU-Net baseline
+scripts/slurm/       the same jobs for a SLURM cluster
+assets/              figures of this page
+```
+
+## Reproduce
 
 ```bash
-# 1) Environnement (Python 3.10 + internet, PAS de modules/wheelhouse)
-python3.10 -m venv ~/envs/rsuper && source ~/envs/rsuper/bin/activate
-pip install -r rsuper_train/requirements-rsuper.txt
-#   torch : réinstalle la variante qui matche ton CUDA (cf. requirements-rsuper.txt)
-
-# 2) Choisis un ROOT data local et exporte-le une fois pour toutes
-export RSUPER_DATA=/chemin/local/vers/data   # remplace partout les /home/pauldcrm/links/scratch/...
-
-# 3) Suis STAGE2_RUNBOOK.md étape par étape.
+python3.10 -m venv ~/envs/rsuper && source ~/envs/rsuper/bin/activate   # the scripts load this path
+pip install -r rsuper_train/requirements-rsuper.txt   # install the torch build that matches your CUDA version
+export RSUPER_DATA=/path/to/data
 ```
+
+| Experiment | Script |
+|---|---|
+| Mask sweep, 5 to 305 masks | `rsuper_train/run_sweep15.sh` |
+| Original R-Super losses | `rsuper_train/run_sweep.sh` |
+| ICH size loss with anchor | `rsuper_train/run_reports_experiments.sh` |
+| ICH, true volume vs report volume | `rsuper_train/run_ich_oracle_report.sh` |
+| IVH presence loss | `rsuper_train/run_ivh_presence.sh` |
+| IVH size loss, true volume | `rsuper_train/run_ivh_size.sh` |
+| IVH size loss, report bounds | `rsuper_train/run_ivh_reportonly_night.sh` |
+
+The data are not public, so these scripts document the experiments rather than run out of the box. Each folder has its own README with inputs, outputs and commands.
+
+## Limitations
+
+- 201 report scans, while R-Super was designed for thousands. A small gain at larger scale cannot be ruled out.
+- The LLM extraction was scored on only 12 annotated reports.
+
+## Credits
+
+Built on [R-Super](https://github.com/MrGiovanni/R-Super) (Bassi et al., MICCAI 2025, CC BY-NC-ND 4.0): the network, augmentation, metrics and training loop come from their code. Report extraction, pseudo-masks, size and presence losses, data preparation and evaluation were written for this project. Also uses MedFormer, TotalSegmentator, nnU-Net and the size constraint of Kervadec et al. (2019).

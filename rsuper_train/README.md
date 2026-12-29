@@ -1,61 +1,79 @@
-# rsuper_train — Entraînement MedFormer (stage 1 & 2)
+# rsuper_train: training and evaluation
 
-Cœur R-Super : MedFormer 3D + losses de segmentation, et au **stage 2** les losses
-*Volume* + *Ball* qui apprennent la lésion à partir des rapports.
+Trains the 3D MedFormer in two stages, then evaluates it on RSNA and CHUM.
 
-## Environnement
+- **Stage 1**: masks only (`--dataset ich`).
+- **Stage 2**: fine-tuning from a stage 1 checkpoint, on masks and reports (`--dataset ich_ufo`).
+
+## Setup
+
 ```bash
-python3.10 -m venv ~/envs/rsuper && source ~/envs/rsuper/bin/activate
-pip install -r requirements-rsuper.txt   # + torch au bon CUDA (cf. le fichier)
-```
-`create_env.sh` est la version **Alliance** (modules + `--no-index`) — à adapter (cf.
-[`../docs/PORTAGE_SLURM_TO_LOCAL.md`](../docs/PORTAGE_SLURM_TO_LOCAL.md)).
-
-## Configs (`config/<dataset>/<model>_<dimension>.yaml`)
-Le chemin est dérivé de `--dataset` :
-- `config/ich/medformer_3d.yaml` → **stage 1** (`--dataset ich`, `classes: 1`).
-- `config/ich_ufo/medformer_3d.yaml` → **stage 2** (`--dataset ich_ufo`, `classes: 13`,
-  + `data_root` Atlas, `UFO_root` rapports, `reports` CSV). **Édite ces chemins.**
-
-Le YAML remplit les défauts ; les CLI `--data_root`, `--ufo_root`, `--reports`,
-`--classes_number`, `--lr`, `--epochs` **surchargent** le YAML.
-
-## Lancement
-
-**Stage 1** (masques seuls) :
-```bash
-python train_ddp.py --dataset ich --model medformer --dimension 3d \
-  --data_root $D/dataset_ich_full_npz --classes_number 13 \
-  --crop_on_tumor --report_volume_loss_basic 0 \
-  --gpu '0' --batch_size 2 --epochs 100 --unique_name ich_stage1_13cls
+bash create_env.local.sh          # Python 3.10 environment in ~/envs/rsuper
+export RSUPER_DATA=/path/to/data  # every script reads and writes under this folder
 ```
 
-**Stage 2** (rapports) — repart du checkpoint stage 1 :
+Data preparation is described in [`dataset_conversion/`](dataset_conversion/README.md).
+
+## Experiments
+
+One script per experiment. Each one skips the runs that are already done and writes its logs in `$RSUPER_DATA/logs/`.
+
+| Script | Experiment | `--loss` |
+|---|---|---|
+| `run_sweep15.sh` | Stage 1, 15 classes, 5 to 305 masks | none |
+| `run_sweep.sh` | Original R-Super losses (13 classes: 12 structures + ICH) | `ball_dice_last` |
+| `run_reports_experiments.sh` | ICH size loss with intensity anchor, 85 anchored reports | `size_anchor_last` |
+| `run_ich_oracle_report.sh` | ICH, true volume vs report volume, 38 anchored scans | `size_anchor_last` |
+| `run_ivh_presence.sh` | IVH presence loss | `ivh_presence` |
+| `run_ivh_size.sh`, `run_ivh_overnight.sh` | IVH size loss with the true volume; control without the loss and sweep of its weight | `ivhvol` |
+| `run_ivh_reportonly_night.sh` | IVH size loss with bounds from the reports | `ivhbounds` |
+
+Exploratory runs: `run_sizeloss.sh` (no anchor), `run_sizeloss_anchor.sh` (96-voxel crops), `run_sizeloss_x5.sh` (5 masks), `run_ivh_oracle_rsna.sh` (adds RSNA reports), `run_mbh_eval.sh` (detection on the MBH dataset).
+
+`--loss` is matched by keyword in `calculate_loss`: `size` turns on the ICH size loss, `anchor` adds the anchor, and `last` applies the report loss to the final output only.
+
+## Evaluation
+
+| Script | Output |
+|---|---|
+| `eval_ich3_gen.py` | Dice per lesion on RSNA and CHUM, for the stage 1 sweep |
+| `eval_sizeloss.py` | same protocol, for the ICH report experiments |
+| `eval_ivh_size_cli.py` | IVH Dice and volume ratio |
+| `eval_ivh_detection.py`, `eval_si_pushed.py` | IVH detection and presence score |
+| `eval_ich.py`, `eval_ich_reports.py` | 13-class models: Dice, NSD and HD95; detection against the reports |
+
 ```bash
-python train_ddp.py --dataset ich_ufo --model medformer --dimension 3d \
-  --pretrained $D/exp/ich/ich_stage1_13cls/fold_0_best.pth \
-  --report_volume_loss_basic 0.1 --loss ball_dice_last \
-  --gpu '0' --batch_size 2 --epochs 100 --unique_name ich_stage2
+export CHUM_MASKS=/path/to/chum/masks   # reference masks, <ID>.nii.gz
+python eval_ich3_gen.py
 ```
 
-## Méthodologie val/test
-- **Validation** (EMA, `val_freq`) : sélectionne le meilleur epoch + hyperparamètres,
-  sauvegarde `*_best.pth`, log `Val/Dice` (TensorBoard).
-- **Test** (held-out, `make_split.py`) : touché **une seule fois** pour le rapport final,
-  jamais pour la sélection. Éval via `eval_ich.py`.
+## Key files
 
-## Fichiers clés
-- `train_ddp.py` — boucle d'entraînement (DDP mono/multi-GPU).
-- `training/losses_foundation.py` — `volume_loss_basic`, `ball_loss`, `calculate_loss`
-  (génériques, 1×1×1mm iso + lésion ~sphérique). Debug gaté par `RSUPER_SANITY=1`.
-- `training/dataset/dim3/dataset_ich.py` — dataset stage 1 (masques).
-- `training/dataset/dim3/dataset_ich_reports.py` — dataset stage 2 (`ICHReportsDataset`,
-  adapté ICH : structures=classes, `clean_ufo`, `estimate_tumor_volume`, `assign_labels`).
-- `training/validation.py` — `validation_binary` (Dice binaire par canal lésion).
-- `config/`, `dataset_conversion/` (voir son README), `eval_ich.py`, `plot_loss.py`.
-- Grille d'hyperparamètres : `launch_grid.sh` / `train_one.sh` / `compare_grid.py`
-  (Alliance/SLURM — convertir en exécution directe).
+| File | Content |
+|---|---|
+| `train_ddp.py` | training loop and command-line options |
+| `training/size_loss.py` | size constraint of Kervadec et al., with a tolerance band and a bounded version |
+| `training/ivh_presence_loss.py` | LogSumExp pooling around the ventricles, asymmetric hinge, background term |
+| `training/losses_foundation.py` | R-Super losses; `calculate_loss` also builds the intensity anchor and calls the two losses above |
+| `training/dataset/dim3/dataset_ich.py` | stage 1 dataset (masks) |
+| `training/dataset/dim3/dataset_ich_reports.py` | stage 2 dataset (masks and reports) |
+| `config/` | network and training settings; data paths are given on the command line |
 
-## Adaptation SLURM→local
-Scripts `.sh` = jobs SLURM. Retire les `#SBATCH` + `module load`, lance en direct
-(`bash ...` pour le CPU, `python train_ddp.py ...` pour le GPU). Détails dans le doc portage.
+Both custom losses have a self-test that runs on CPU:
+
+```bash
+python training/size_loss.py
+python -m training.ivh_presence_loss
+```
+
+## Inputs without a script
+
+These files were prepared outside the repository. The scripts above expect them under `$RSUPER_DATA`:
+
+| File | Columns or content |
+|---|---|
+| `splits/reports_anchored_train_ids.csv`, `splits/reports_anchored38_0_ids.csv` | `BDMAP_ID` of the reports with a valid pseudo-mask |
+| `report_extraction/metadata/ich_per_tumor_metadata_ORACLE38.csv` | report metadata with the ICH volume read from the mask |
+| `report_extraction/metadata_prompt6/ivh_oracle_volumes.csv` | `BDMAP_ID, ivh_ml` |
+| `report_extraction/metadata_prompt6/ivh_bounds_{floor,tiered}.csv` | `BDMAP_ID, a_ml, b_ml` |
+| `report_extraction/valid_mask_ids.csv` | `BDMAP_ID` of the CHUM scans used for evaluation |

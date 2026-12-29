@@ -1,78 +1,69 @@
-# dataset_conversion — CT/masques bruts → `.npz` R-Super
+# dataset_conversion: from CT and masks to training files
 
-Chaîne de préparation des données (identique pour le dataset **MASQUES** et le dataset
-**RAPPORTS**, seul le YAML de classes change). Tout est **CPU** (SimpleITK), pas de GPU.
+Turns NIfTI scans into the `.npz` files read by the training code. CPU only.
 
 ```
-build_*.py  →  resample_ich_3d.py  →  nii_to_npz_ich.py
-(assemble)     (1mm iso)              (fenêtre HU + z-score + npz)
+assemble  ->  resample to 1 mm  ->  brain window [0, 100] HU + z-score  ->  <ID>.npz, <ID>_gt.npz
 ```
 
-> Tous les chemins ci-dessous sont des **placeholders** Alliance → remplace par tes chemins
-> locaux. Chaque script prend ses chemins en argument (aucune édition de code requise).
+`<ID>.npz` holds the image and `<ID>_gt.npz` one binary channel per class. Channels follow the alphabetical order of `list/label_names.yaml`.
 
----
+The commands below run from this folder, with `D=$RSUPER_DATA`. Brain structures must be segmented first, see [`organ_masks/`](../../organ_masks/README.md).
 
-## Scripts
+## Masks (RSNA)
 
-| Script | Rôle | Entrée | Sortie |
-|---|---|---|---|
-| `build_ich_dataset.py` | Assemble CT + masque ICH (+ structures si `--with_structures`) | `vols/<ID>.nii.gz`, `masks/<ID>.nii.gz`, `organ_masks/segmented_organs_<ID>.nii.gz/` | `<ID>/{ct.nii.gz, segmentations/*.nii.gz}` + `label_names_ich*.yaml` |
-| `build_ich_reports_dataset.py` | Assemble CT-rapports + 12 structures (**sans** lésion) | `vols/<ID>.nii.gz`, `organ_masks/...` | `<ID>/{ct.nii.gz, segmentations/<12 struct>.nii.gz}` |
-| `resample_ich_3d.py` | Resample **1×1×1 mm** (XY BSpline image / NN labels ; Z NN « separate-z ») | dossier `<ID>/ct.nii.gz` + `segmentations/` | `<ID>.nii.gz` (CT 1mm) + `<ID>/<label>.nii.gz` |
-| `nii_to_npz_ich.py` | Fenêtre HU cerveau **[0,100]** + z-score → `.npz` | sortie resample | `<ID>.npz` (image), `<ID>_gt.npz` (labels CxZxYxX) + `list/{dataset,label_names}.yaml` |
-| `make_split.py` | Split stratifié train/val/test (test held-out) | dossier npz | `splits/{test_ids,trainval_ids}.csv` + vue symlink `*_trainval` |
-| `resample_utils.py` | Helpers de resampling (importé) | — | — |
-
----
-
-## Recette — dataset MASQUES
-
-**Stage 1 (1 classe, actuel)** :
 ```bash
-python build_ich_dataset.py --vols_dir $D/vols --masks_dir $D/masks \
-    --out_dir $D/dataset_ich --keep_report_cases
-python resample_ich_3d.py --src_path $D/dataset_ich --label_path $D/dataset_ich \
-    --tgt_path $D/dataset_ich_1mm --label_yaml $D/dataset_ich/label_names_ich.yaml --workers 16
-python nii_to_npz_ich.py --src_path $D/dataset_ich_1mm --tgt_path $D/dataset_ich_npz \
-    --hu_min 0 --hu_max 100 --workers 16
-python make_split.py ...   # produit la vue *_trainval (test exclu)
-```
-
-**Stage 2 (13 classes = 12 structures + ich_lesion)** : ajoute `--with_structures` +
-`--organ_masks_dir`, et resample avec `--label_yaml .../label_names_ich_full.yaml` :
-```bash
-python build_ich_dataset.py --vols_dir $D/vols --masks_dir $D/masks \
-    --organ_masks_dir $D/organ_masks/segmentations \
-    --out_dir $D/dataset_ich_full --keep_report_cases --with_structures
+# 13 classes: 12 brain structures + ICH
+python build_ich_dataset.py --vols_dir $D/rsna_masks/NIFTI/vols --masks_dir $D/rsna_masks/NIFTI/masks \
+    --organ_masks_dir $D/organ_masks/segmentations --out_dir $D/dataset_ich_full \
+    --keep_report_cases --with_structures
 python resample_ich_3d.py --src_path $D/dataset_ich_full --label_path $D/dataset_ich_full \
-    --tgt_path $D/dataset_ich_full_1mm --label_yaml $D/dataset_ich_full/label_names_ich_full.yaml --workers 16
-python nii_to_npz_ich.py --src_path $D/dataset_ich_full_1mm --tgt_path $D/dataset_ich_full_npz \
-    --hu_min 0 --hu_max 100 --workers 16
+    --tgt_path $D/dataset_ich_full_1mm --label_yaml $D/dataset_ich_full/label_names_ich_full.yaml
+python nii_to_npz_ich.py --src_path $D/dataset_ich_full_1mm --tgt_path $D/dataset_ich_full_npz
+
+# 305 train / 54 test, then nested subsets
+python make_split.py --npz_dir $D/dataset_ich_full_npz --manifest $D/dataset_ich_full/manifest_ich.csv \
+    --trainval_dir $D/dataset_ich_full_npz_trainval --splits_dir $D/splits
+python make_mask_subsets.py --trainval_dir $D/dataset_ich_full_npz_trainval \
+    --manifest $D/dataset_ich_full/manifest_ich.csv --out_root $D/subsets --sizes 25 50 100
+
+# 15 classes: add IVH and PHE
+python make_ich3_dataset.py --src_npz $D/dataset_ich_full_npz --masks_1mm $D/dataset_ich_full_1mm \
+    --raw_masks $D/rsna_masks/NIFTI/masks --out $D/dataset_ich3_full_npz \
+    --add_labels 2:ivh_lesion,3:phe_lesion \
+    --trainval_ids $D/splits/trainval_ids.csv --trainval_out $D/dataset_ich3_full_npz_trainval \
+    --subset_src $D/subsets --subset_out $D/subsets3 --subset_sizes 25,50,100
 ```
 
-## Recette — dataset RAPPORTS (UFO, 12 structures, SANS lésion)
+`run_sweep15.sh` adds the 5 and 10 mask subsets.
+
+## Reports (CHUM)
 
 ```bash
+# 12 brain structures, no lesion mask
 python build_ich_reports_dataset.py --vols_dir $D/reports_ct \
     --totalseg_dir $D/organ_masks/segmentations --out_dir $D/dataset_ich_reports
 python resample_ich_3d.py --src_path $D/dataset_ich_reports --label_path $D/dataset_ich_reports \
-    --tgt_path $D/dataset_ich_reports_1mm --label_yaml label_names_ich_organs.yaml --workers 16
-python nii_to_npz_ich.py --src_path $D/dataset_ich_reports_1mm --tgt_path $D/dataset_ich_reports_npz \
-    --hu_min 0 --hu_max 100 --workers 16
+    --tgt_path $D/dataset_ich_reports_1mm --label_yaml label_names_ich_organs.yaml
+python nii_to_npz_ich.py --src_path $D/dataset_ich_reports_1mm --tgt_path $D/dataset_ich_reports_npz
+
+# split by patient: the initial and follow-up scans of a patient stay on the same side
+python make_reports_split.py --npz_dir $D/dataset_ich_reports_npz --splits_dir $D/splits
+
+# intensity pseudo-masks, used as an anchor by the size loss
+python make_ich_pseudomasks.py --reports_npz $D/dataset_ich_reports_npz --reports_1mm $D/dataset_ich_reports_1mm \
+    --organ_masks $D/organ_masks/segmentations \
+    --reports_csv $D/report_extraction/metadata/ich_per_tumor_metadata.csv \
+    --out $D/dataset_ich_reports_pseudo_gated_npz
 ```
-Le stem `<ID>` du npz **doit** matcher `BDMAP_ID` des métadonnées (voir report_extraction).
 
----
+The scan `<ID>` must match the `BDMAP_ID` column of the report metadata.
 
-## Détails importants
+## Other files
 
-- **Fenêtre HU [0,100]** : fenêtre « cerveau/sang » (le sang aigu ≈ 50–70 HU). On clippe puis
-  z-score. Élargir la fenêtre efface le contraste substance blanche/grise.
-- **Resampling anisotrope → 1mm** : les CT natifs sont ~0.49×0.49×5 mm. On resample XY en
-  BSpline (image), Z en NearestNeighbor (`separate-z`) pour ne pas inventer d'information
-  travers-plan. Les labels toujours en NN. `--z_bspline` pour forcer BSpline en Z (déconseillé).
-- **Naming npz** : `<ID>.npz` + `<ID>_gt.npz`. L'ID est **arbitraire** (le code de dataset a été
-  rendu naming-agnostic, pas de préfixe `BDMAP`).
-- **`list/label_names.yaml`** (écrit par `nii_to_npz_ich.py`) est **trié** et fait foi pour
-  l'ordre des canaux → doit être cohérent avec `--classes` de l'entraînement.
+- `build_reports_npz_incremental.sh`, `update_reports_split.py`: add a new batch of reports without changing the test patients.
+- `make_mbh_npz.py`, `aggregate_mbh.py`: MBH detection evaluation.
+- `aggregate_sweep.py`: tables and curves of `run_sweep.sh`.
+- `resample_utils.py`: resampling helpers adapted from R-Super.
+
+**Why nearest neighbor along Z:** native slices are about 5 mm thick. Interpolating between them would create detail that was never scanned.
