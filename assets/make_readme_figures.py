@@ -53,7 +53,7 @@ def pipeline():
     box(3.4, 0.35, 2.6, 1.5, "LLM extraction", "Qwen2.5-72B\nsize, side, structure,\npresence", ORANGE)
     box(6.8, 0.35, 2.4, 1.5, "Weak labels", "volume (ABC/2)\nintensity anchor\nIVH flag", ORANGE)
     box(6.8, 2.75, 2.4, 1.5, "Stage 2", "fine-tuning on\nmasks + reports", AQUA)
-    box(9.95, 2.75, 1.95, 1.5, "Evaluation", "Dice on RSNA\nand CHUM", INK)
+    box(9.95, 2.75, 1.95, 1.5, "Evaluation", "Dice on RSNA", INK)
     for a, b in [((2.65, 3.5), (3.35, 3.5)), ((2.65, 1.1), (3.35, 1.1)), ((6.05, 1.1), (6.75, 1.1)),
                  ((6.05, 3.5), (6.75, 3.5)), ((8.0, 1.9), (8.0, 2.7)), ((9.25, 3.5), (9.9, 3.5))]:
         arrow(a, b)
@@ -142,18 +142,16 @@ def losses():
 
 
 def results():
-    """ICH size loss (figure 7) and IVH size loss (figures 14 and 15)."""
-    fig, axes = plt.subplots(1, 3, figsize=(12, 3.9), gridspec_kw={"width_ratios": [1, 1, 1.15]})
-    ich = {"ICH on RSNA": ([.69, .80, .85], [.69, .70, .77]), "ICH on CHUM": ([.79, .81, .86], [.78, .79, .82])}
-    for ax, (t, (base, ft)) in zip(axes, ich.items()):
-        for vals, off, col, lab in [(base, -.19, BLUE, "masks only"), (ft, .19, ORANGE, "masks + reports")]:
-            ax.bar(np.arange(3) + off, vals, width=.34, color=col, label=lab)
-            for i, v in enumerate(vals):
-                ax.annotate(f"{v:.2f}", (i + off, v), (0, 3), textcoords="offset points", ha="center", fontsize=10)
-        ax.set_title(t)
-        ax.set(xticks=range(3), xticklabels=["5", "10", "25"], xlabel="training masks", ylim=(0, 1))
-    axes[0].set_ylabel("median Dice")
-    ax = axes[2]
+    """Models trained with reports, on RSNA: ICH size loss (figure 7) and IVH size loss (figures 14 and 15)."""
+    fig, axes = plt.subplots(1, 2, figsize=(10, 3.9), gridspec_kw={"width_ratios": [1, 1.15]})
+    ax = axes[0]
+    for vals, off, col, lab in [([.69, .80, .85], -.19, BLUE, "masks only"), ([.69, .70, .77], .19, ORANGE, "masks + reports")]:
+        ax.bar(np.arange(3) + off, vals, width=.34, color=col, label=lab)
+        for i, v in enumerate(vals):
+            ax.annotate(f"{v:.2f}", (i + off, v), (0, 3), textcoords="offset points", ha="center", fontsize=10)
+    ax.set_title("ICH on RSNA")
+    ax.set(xticks=range(3), xticklabels=["5", "10", "25"], xlabel="training masks", ylabel="median Dice", ylim=(0, 1))
+    ax = axes[1]
     vals = [.568, .625, .421, .417]
     ax.bar(range(4), vals, width=.55, color=[BLUE, AQUA, ORANGE, ORANGE])
     for i, v in enumerate(vals):

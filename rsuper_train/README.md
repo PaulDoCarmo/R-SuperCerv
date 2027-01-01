@@ -36,16 +36,18 @@ Exploratory runs: `run_sizeloss.sh` (no anchor), `run_sizeloss_anchor.sh` (96-vo
 
 | Script | Output |
 |---|---|
-| `eval_ich3_gen.py` | Dice per lesion on RSNA and CHUM, for the stage 1 sweep |
-| `eval_sizeloss.py` | same protocol, for the ICH report experiments |
+| `eval_ich3_gen.py` | Dice per lesion on RSNA and CHUM, for the stage 1 sweep (all 65 CHUM scans with a mask: stage 1 never saw CHUM data) |
+| `eval_sizeloss.py` | Dice per lesion for the ICH report experiments and their baselines, on RSNA and on the held-out CHUM scans only (about 10, from `splits/reports_baseline0_test_ids.csv`) |
 | `eval_ivh_size_cli.py` | IVH Dice and volume ratio |
-| `eval_ivh_detection.py`, `eval_si_pushed.py` | IVH detection and presence score |
+| `eval_ivh_detection.py`, `eval_si_pushed.py` | IVH detection and presence score on all report scans, training ones included; add `--heldout` to keep only `splits/reports_all_test_ids.csv` |
 | `eval_ich.py`, `eval_ich_reports.py` | 13-class models: Dice, NSD and HD95; detection against the reports |
 
 ```bash
 export CHUM_MASKS=/path/to/chum/masks   # reference masks, <ID>.nii.gz
 python eval_ich3_gen.py
 ```
+
+`eval_sizeloss.py` stops if `splits/reports_baseline0_test_ids.csv` is missing or shares a scan with `splits/reports_all_train_ids.csv`. Both files are written by `dataset_conversion/make_reports_split.py`.
 
 ## Key files
 

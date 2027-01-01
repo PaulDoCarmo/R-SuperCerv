@@ -8,7 +8,8 @@
 #   3. rexp_X5_sl05        : pretrain stage-1 X5  + masques S_5  + rapports, ancre + size-loss 0.5
 #   4. rexp_X10_sl05       : pretrain stage-1 X10 + masques S_10 + rapports, ancre + size-loss 0.5
 #   5. rexp_X25_sl05       : pretrain stage-1 X25 + masques S_25 + rapports, ancre + size-loss 0.5
-# Puis EVAL des 5 (+ baselines stage-1) : Dice ICH/IVH/PHE sur RSNA-test + GT-rapports CHUM.
+# Puis EVAL des 5 (+ baselines stage-1) : Dice ICH/IVH/PHE sur RSNA-test + CHUM held-out
+#   (splits/reports_baseline0_test_ids.csv, ~10 scans jamais vus a l'entrainement).
 #   tmux new -d -s rexp "bash run_reports_experiments.sh"
 set -uo pipefail
 D="${RSUPER_DATA:?Set RSUPER_DATA to the data folder}"

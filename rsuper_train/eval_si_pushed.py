@@ -12,14 +12,16 @@ Pour chaque modèle et chaque cas report-IVH+ :
   - vol_ml = #(p_IVH>0.5) * volume-voxel.
 
 Sortie : CSV par cas [cid, y, model, s_i, vol_ml] + résumé (Δs_i, Δvol vs baseline, appariés).
-Usage : python eval_si_pushed.py [--all] MODELE=ckpt ...  (defaut : baseline X25 + 3 positive-only)
+Par défaut, tous les scans-rapports (train compris) ; --heldout : seulement reports_all_test_ids.csv
+(sortie suffixée _heldout).
+Usage : python eval_si_pushed.py [--all] [--heldout] MODELE=ckpt ...  (defaut : baseline X25 + 3 positive-only)
 """
 import sys, os, glob, numpy as np, torch, pandas as pd, SimpleITK as sitk
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from eval_ich3_gen import build_args, load_model, run, CLASSES, LES, D, MM, RNPZ
 from training.ivh_presence_loss import presence_score
 from training.losses_foundation import dilate_volume
-from eval_ivh_detection import report_flags
+from eval_ivh_detection import report_flags, keep_heldout
 
 VENT_GT_IDX = 11      # ventricule dans le _gt npz (12 canaux)
 GAMMA = 10.0
@@ -60,9 +62,11 @@ def measure(name, ckpt, allids, ivh_cids, only_pos=True, sanity=False):
 
 
 def main():
-    args = [a for a in sys.argv[1:] if a != "--all"]
+    args = [a for a in sys.argv[1:] if a not in ("--all", "--heldout")]
     only_pos = "--all" not in sys.argv
+    heldout = "--heldout" in sys.argv
     allids, ivh_cids = report_flags()
+    allids = keep_heldout(allids, heldout)
     if args:
         models = dict(a.split("=") for a in args)
     else:
@@ -79,7 +83,7 @@ def main():
         print(f"=== {name} ===", flush=True)
         dfs.append(measure(name, ck, allids, ivh_cids, only_pos=only_pos, sanity=True))
     df = pd.concat(dfs, ignore_index=True)
-    out = f"{D}/eval/ivh_si_percase.csv"; df.to_csv(out, index=False)
+    out = f"{D}/eval/ivh_si_percase{'_heldout' if heldout else ''}.csv"; df.to_csv(out, index=False)
     print(f"\n-> {out}  ({len(df)} lignes)")
 
     base = "stage1_X25"

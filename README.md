@@ -25,8 +25,10 @@ A model trained on 25 RSNA masks reaches a median Dice of 0.84 on RSNA and 0.86 
 
 ![Effect of report supervision](assets/results.png)
 
+Models trained with reports are scored on the 54 RSNA test scans only, because most CHUM scans with a mask belong to the report training split.
+
 - **Original R-Super losses (ICH, 25 masks):** Dice on RSNA drops from 0.84 to 0.72 with the reports of the initial scans, and to 0.42 with all reports.
-- **ICH, size loss and anchor:** adding report volumes leaves the model unchanged at best, and lowers Dice by up to 0.10.
+- **ICH, size loss and anchor:** on RSNA, adding report volumes leaves the model unchanged at best, and lowers Dice by up to 0.10.
 - **IVH:** the same loss works with the *true* volume (0.568 to 0.625, against 0.489 for the same fine-tuning without the loss), but the reports do not give that volume. Bounds derived from the text make the model worse.
 
 ### 3. Why
@@ -35,7 +37,7 @@ A model trained on 25 RSNA masks reaches a median Dice of 0.84 on RSNA and 0.86 
 
 - **Wrong place.** The brain structure named in the report contains only 9% of the lesion (median): blood deforms the anatomy, so the automatic structure masks fail exactly where they are needed.
 - **Noisy volume.** Volume estimated from the reported diameters has three times the error of the 25-mask model.
-- **Wrong target.** Even the exact volume changes Dice by less than 0.01. What limits the model is the lesion outline.
+- **Wrong target.** Even the exact volume changes Dice by less than 0.01. The remaining errors come from where the voxels are, not from how many there are.
 
 > **Takeaway:** a weak label only helps when it knows something the model does not.
 
@@ -58,9 +60,9 @@ The segmentation network is a 3D MedFormer with 15 output classes: 12 brain stru
 | Cohort | Content | Use |
 |---|---|---|
 | RSNA | 359 CT scans with ICH, IVH and PHE masks | 305 train, 54 test |
-| CHUM (private) | 201 CT scans with French reports (65 initial, 136 follow-up), later extended to 275 for the IVH volume experiments | report supervision; masks of the initial scans for evaluation (65 in the first batch) |
+| CHUM (private) | 201 CT scans with French reports (65 initial, 136 follow-up), later extended to 275 for the IVH volume experiments | report supervision; 65 masks to evaluate the models trained on RSNA masks only |
 
-The CHUM masks are never used as voxel labels. Besides evaluation, they give the target volume in the "true volume" experiments and were used to set a few loss constants (volume tolerance, presence thresholds, IVH volume bounds). No data or model weights are included in this repository.
+The 65 CHUM masks evaluate the models trained on RSNA masks only. CHUM masks are never used as voxel labels, but they give the target volume in the "true volume" experiments and were used to set a few loss constants (volume tolerance, presence thresholds, IVH volume bounds). No data or model weights are included in this repository.
 
 ## Repository structure
 

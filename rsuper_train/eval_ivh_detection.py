@@ -11,8 +11,9 @@ Plus, sur le score continu (vol prédit vs flag rapport) : AUC (ROC) et AUPRC.
 
 Population = cas-rapport ayant un npz d'entrée ET un flag rapport.
 Modèles : baseline stage-1 X25 + les stage-2 présence (defaut : X25 + L03, le seul complet).
-⚠ Le fine-tuning a vu reports_all -> recouvrement train/éval (feasibility, à noter).
-Usage : python eval_ivh_detection.py [MODELE1=ckpt MODELE2=ckpt ...]  (defaut X25 + L03)
+⚠ Par défaut, tous les scans-rapports, y compris ceux du split train vus au fine-tuning.
+  --heldout : seulement reports_all_test_ids.csv (sorties suffixées _heldout).
+Usage : python eval_ivh_detection.py [--heldout] [MODELE1=ckpt MODELE2=ckpt ...]  (defaut X25 + L03)
 """
 import sys, os, glob, numpy as np, pandas as pd, SimpleITK as sitk, torch
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -32,6 +33,17 @@ def report_flags():
     ivh = set(str(i) for i, t in zip(fmt['ID'], fmt['type']) if "IVH" in str(t).upper())
     allids = set(str(i) for i in fmt['ID'])
     return allids, ivh
+
+
+def keep_heldout(allids, heldout):
+    """--heldout : restreint allids au split test des rapports ; sinon avertit et garde tout."""
+    if not heldout:
+        print("[warning] report training scans are included; use --heldout to score the test split only")
+        return allids
+    f = f"{D}/splits/reports_all_test_ids.csv"
+    if not os.path.exists(f):
+        sys.exit(f"Split file not found: {f} (see dataset_conversion/make_reports_split.py)")
+    return allids & set(pd.read_csv(f, dtype=str).BDMAP_ID)
 
 
 def predicted_volumes(name, ckpt, allids, ivh_cids):
@@ -92,10 +104,14 @@ def sweep_csv(df, out):
 
 
 def main():
+    args = [a for a in sys.argv[1:] if a != "--heldout"]
+    heldout = "--heldout" in sys.argv
+    suffix = "_heldout" if heldout else ""
     allids, ivh_cids = report_flags()
+    allids = keep_heldout(allids, heldout)
     models = {}
-    if len(sys.argv) > 1:
-        for a in sys.argv[1:]:
+    if args:
+        for a in args:
             k, v = a.split("="); models[k] = v
     else:                                                  # defaut : baseline + sweep positive-only HEAD CORRIGÉ
         models["stage1_X25"] = f"{D}/exp/ich/ich3_stage1_X25/fold_0_best.pth"
@@ -108,9 +124,9 @@ def main():
             print(f"[skip] {name} : {ck} absent"); continue
         print(f"=== {name} ===", flush=True)
         df = predicted_volumes(name, ck, allids, ivh_cids)
-        df.to_csv(f"{D}/eval/ivh_percase_{name}.csv", index=False)     # per-cas (vol_ml + s_i)
+        df.to_csv(f"{D}/eval/ivh_percase_{name}{suffix}.csv", index=False)     # per-cas (vol_ml + s_i)
         percase[name] = df.set_index("cid")
-        out = f"{D}/eval/ivh_detection_{name}.csv"
+        out = f"{D}/eval/ivh_detection_{name}{suffix}.csv"
         table, auc, auprc = sweep_csv(df, out)
         si_pos = df.loc[df.y == 1, "s_i"].median()
         print(f"  n={len(df)} (IVH+ rapport={df.y.sum()}) | AUC={auc:.3f} | AUPRC={auprc:.3f}"

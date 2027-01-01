@@ -26,7 +26,8 @@ def run(net, margs, img):
     del t; torch.cuda.empty_cache()
     return p[0]  # (C,Z,Y,X)
 
-def eval_model(name, ckpt):
+def eval_model(name, ckpt, chum_ids=None):
+    """chum_ids : None = tous les scans CHUM valides ; sinon seulement ceux de chum_ids (held-out)."""
     margs = build_args("config/ich/medformer_3d.yaml", CLASSES)
     net = load_model(margs, CLASSES, ckpt, use_ema=True)
     rows = []
@@ -45,6 +46,9 @@ def eval_model(name, ckpt):
     if not os.path.isdir(SEG):
         sys.exit(f"CHUM masks not found: {SEG} (set CHUM_MASKS)")
     valid = list(pd.read_csv(f"{D}/report_extraction/valid_mask_ids.csv")["BDMAP_ID"])
+    if chum_ids is not None:
+        valid = [c for c in valid if str(c) in chum_ids]
+    n_chum = 0
     for cid in valid:
         f = f"{RNPZ}/{cid}.npz"; mm = f"{MM}/{cid}.nii.gz"; sg = f"{SEG}/{cid}.nii.gz"
         if not all(os.path.exists(x) for x in [f, mm, sg]):
@@ -58,6 +62,9 @@ def eval_model(name, ckpt):
             if gtc.sum() > 50:
                 rows.append(dict(model=name, domain="CHUM_report", cls=cl,
                                  dice=dice((prob[ci].numpy() > 0.5), gtc)))
+        n_chum += 1
+    if chum_ids is not None:
+        print(f"  CHUM held-out : {n_chum} scans evalues", flush=True)
     return rows
 
 def main():
